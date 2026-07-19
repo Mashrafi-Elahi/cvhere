@@ -36,7 +36,7 @@ class ResumeExperience {
         'organization': organization,
         'dateRange': dateRange,
         'location': location,
-        'highlights': highlights,
+        'highlights': List<String>.of(highlights, growable: false),
       };
 
   factory ResumeExperience.fromJson(Map<String, dynamic> json) {
@@ -85,7 +85,6 @@ class ResumeDraft {
   static const int currentSchemaVersion = 1;
 
   const ResumeDraft({
-    this.schemaVersion = currentSchemaVersion,
     this.templateId = ResumeTemplateId.editorial,
     required this.username,
     required this.fullName,
@@ -160,7 +159,6 @@ class ResumeDraft {
     }
 
     return ResumeDraft(
-      schemaVersion: currentSchemaVersion,
       templateId: templateId,
       username: _requiredString(json, 'username'),
       fullName: _requiredString(json, 'fullName'),
@@ -175,7 +173,7 @@ class ResumeDraft {
     );
   }
 
-  final int schemaVersion;
+  int get schemaVersion => currentSchemaVersion;
   final ResumeTemplateId templateId;
   final String username;
   final String fullName;
@@ -198,13 +196,13 @@ class ResumeDraft {
         'phone': phone,
         'location': location,
         'summary': summary,
-        'skills': skills,
+        'skills': List<String>.of(skills, growable: false),
         'experiences': experiences
             .map((ResumeExperience experience) => experience.toJson())
-            .toList(),
+            .toList(growable: false),
         'education': education
             .map((ResumeEducation education) => education.toJson())
-            .toList(),
+            .toList(growable: false),
       };
 
   ResumeDraft copyWith({
@@ -274,7 +272,7 @@ List<String> _stringList(Map<String, dynamic> json, String field) {
   if (value is! List || value.any((Object? item) => item is! String)) {
     throw FormatException('$field must be a list of strings.');
   }
-  return value.cast<String>();
+  return List<String>.unmodifiable(value.cast<String>());
 }
 
 List<ResumeExperience> _experienceList(
@@ -285,12 +283,14 @@ List<ResumeExperience> _experienceList(
   if (value is! List) {
     throw FormatException('$field must be a list.');
   }
-  return value.map((Object? item) {
-    if (item is! Map) {
-      throw FormatException('$field items must be objects.');
-    }
-    return ResumeExperience.fromJson(Map<String, dynamic>.from(item));
-  }).toList();
+  return List<ResumeExperience>.unmodifiable(
+    value.map((Object? item) {
+      if (item is! Map) {
+        throw FormatException('$field items must be objects.');
+      }
+      return ResumeExperience.fromJson(Map<String, dynamic>.from(item));
+    }),
+  );
 }
 
 List<ResumeEducation> _educationList(
@@ -301,10 +301,12 @@ List<ResumeEducation> _educationList(
   if (value is! List) {
     throw FormatException('$field must be a list.');
   }
-  return value.map((Object? item) {
-    if (item is! Map) {
-      throw FormatException('$field items must be objects.');
-    }
-    return ResumeEducation.fromJson(Map<String, dynamic>.from(item));
-  }).toList();
+  return List<ResumeEducation>.unmodifiable(
+    value.map((Object? item) {
+      if (item is! Map) {
+        throw FormatException('$field items must be objects.');
+      }
+      return ResumeEducation.fromJson(Map<String, dynamic>.from(item));
+    }),
+  );
 }

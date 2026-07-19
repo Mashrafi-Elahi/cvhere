@@ -5,6 +5,7 @@ import '../app_theme.dart';
 import '../models/resume_draft.dart';
 import '../models/resume_template.dart';
 import '../models/score_result.dart';
+import '../services/document_action_controller.dart';
 import '../services/document_service.dart';
 import '../services/score_engine.dart';
 import '../services/template_catalog.dart';
@@ -14,7 +15,12 @@ import '../widgets/score_widgets.dart';
 import '../widgets/template_picker.dart';
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key});
+  const HomePage({
+    this.documentActions = ResumeDocumentActions.platform,
+    super.key,
+  });
+
+  final ResumeDocumentActions documentActions;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -264,6 +270,7 @@ class _HomePageState extends State<HomePage> {
                 onCreate: () => _scrollTo(_builderKey),
                 onScan: _importCurrentCv,
                 onScoreDetails: _showScoreDetails,
+                documentActions: widget.documentActions,
               ),
               const _TrustStrip(),
               _FeatureSection(key: _reviewKey),
@@ -309,45 +316,54 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: compact ? 68 : 82,
-      padding: EdgeInsets.symmetric(horizontal: compact ? 20 : 48),
-      color: AppColors.canvas,
-      child: Row(
-        children: <Widget>[
-          SvgPicture.asset(
-            'assets/cvhere-header.svg',
-            height: compact ? 32 : 38,
-            semanticsLabel: 'CVHere',
-          ),
-          const Spacer(),
-          if (!compact) ...<Widget>[
-            _NavButton(label: 'Templates', onPressed: onTemplates),
-            _NavButton(label: 'AI Review', onPressed: onReview),
-            _NavButton(label: 'Open source', onPressed: onPricing),
-            const SizedBox(width: 24),
-            OutlinedButton(
-              onPressed: onCreate,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.cobalt,
-                side: const BorderSide(color: AppColors.cobalt),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(6),
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final bool useCompact = compact || constraints.maxWidth < 1000;
+        return Container(
+          height: useCompact ? 68 : 82,
+          padding: EdgeInsets.symmetric(horizontal: useCompact ? 20 : 48),
+          color: AppColors.canvas,
+          child: Row(
+            children: <Widget>[
+              Flexible(
+                child: SvgPicture.asset(
+                  'assets/cvhere-header.svg',
+                  height: useCompact ? 32 : 38,
+                  semanticsLabel: 'CVHere',
                 ),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
               ),
-              child: const Text('Start free'),
-            ),
-          ] else
-            IconButton(
-              tooltip: 'Start building',
-              onPressed: onCreate,
-              icon: const Icon(Icons.edit_note_rounded),
-              color: AppColors.cobalt,
-            ),
-        ],
-      ),
+              const Spacer(),
+              if (!useCompact) ...<Widget>[
+                _NavButton(label: 'Templates', onPressed: onTemplates),
+                _NavButton(label: 'AI Review', onPressed: onReview),
+                _NavButton(label: 'Open source', onPressed: onPricing),
+                const SizedBox(width: 24),
+                OutlinedButton(
+                  onPressed: onCreate,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.cobalt,
+                    side: const BorderSide(color: AppColors.cobalt),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 14,
+                    ),
+                  ),
+                  child: const Text('Start free'),
+                ),
+              ] else
+                IconButton(
+                  tooltip: 'Start building',
+                  onPressed: onCreate,
+                  icon: const Icon(Icons.edit_note_rounded),
+                  color: AppColors.cobalt,
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -383,6 +399,7 @@ class _Hero extends StatelessWidget {
     required this.onCreate,
     required this.onScan,
     required this.onScoreDetails,
+    required this.documentActions,
     super.key,
   });
 
@@ -396,6 +413,7 @@ class _Hero extends StatelessWidget {
   final VoidCallback onCreate;
   final VoidCallback onScan;
   final VoidCallback onScoreDetails;
+  final ResumeDocumentActions documentActions;
 
   @override
   Widget build(BuildContext context) {
@@ -422,6 +440,7 @@ class _Hero extends StatelessWidget {
           onDraftChanged: onDraftChanged,
           onJobDescriptionChanged: onJobDescriptionChanged,
           onScoreDetails: onScoreDetails,
+          documentActions: documentActions,
         );
 
         return Container(
@@ -634,6 +653,7 @@ class ResumeBuilderPanel extends StatefulWidget {
     required this.onDraftChanged,
     required this.onJobDescriptionChanged,
     required this.onScoreDetails,
+    required this.documentActions,
     super.key,
   });
 
@@ -644,6 +664,7 @@ class ResumeBuilderPanel extends StatefulWidget {
   final ValueChanged<ResumeDraft> onDraftChanged;
   final ValueChanged<String> onJobDescriptionChanged;
   final VoidCallback onScoreDetails;
+  final ResumeDocumentActions documentActions;
 
   @override
   State<ResumeBuilderPanel> createState() => _ResumeBuilderPanelState();
@@ -667,8 +688,9 @@ class _ResumeBuilderPanelState extends State<ResumeBuilderPanel> {
   late final TextEditingController _educationCredentialController;
   late final TextEditingController _educationInstitutionController;
   late final TextEditingController _educationDateController;
+  final DocumentActionController _documentActionController =
+      DocumentActionController();
   int _section = 0;
-  bool _isExporting = false;
 
   @override
   void initState() {
@@ -724,6 +746,7 @@ class _ResumeBuilderPanelState extends State<ResumeBuilderPanel> {
     _educationCredentialController.dispose();
     _educationInstitutionController.dispose();
     _educationDateController.dispose();
+    _documentActionController.dispose();
     super.dispose();
   }
 
@@ -770,37 +793,18 @@ class _ResumeBuilderPanelState extends State<ResumeBuilderPanel> {
 
   Future<void> _runDocumentAction({
     required String label,
-    required String successMessage,
-    required Future<void> Function() action,
+    required Future<DocumentActionResult> Function() action,
   }) async {
-    if (_isExporting) return;
-    setState(() => _isExporting = true);
+    final bool started = await _documentActionController.run(
+      label: label,
+      action: action,
+    );
+    if (!started || !mounted) return;
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(
-      SnackBar(
-        content: Text('Preparing $label…'),
-        duration: const Duration(seconds: 8),
-      ),
+      SnackBar(content: Text(_documentActionController.state.message)),
     );
-    try {
-      await action();
-      if (!mounted) return;
-      messenger.hideCurrentSnackBar();
-      messenger.showSnackBar(SnackBar(content: Text(successMessage)));
-    } catch (_) {
-      if (!mounted) return;
-      messenger.hideCurrentSnackBar();
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text('$label could not be completed. Please try again.'),
-        ),
-      );
-    } finally {
-      if (mounted) {
-        setState(() => _isExporting = false);
-      }
-    }
   }
 
   Future<void> _showPreview() async {
@@ -832,60 +836,95 @@ class _ResumeBuilderPanelState extends State<ResumeBuilderPanel> {
                 ),
               ),
               const Divider(height: 1, color: AppColors.border),
-              Container(
-                color: AppColors.paper,
-                padding: const EdgeInsets.all(10),
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: <Widget>[
-                      OutlinedButton.icon(
-                        onPressed: _isExporting
-                            ? null
-                            : () => _runDocumentAction(
-                                  label: 'download',
-                                  successMessage: 'Your PDF download is ready.',
-                                  action: () => DocumentService.downloadResume(
-                                      widget.draft),
+              AnimatedBuilder(
+                animation: _documentActionController,
+                builder: (BuildContext context, Widget? child) {
+                  final DocumentActionState actionState =
+                      _documentActionController.state;
+                  return Container(
+                    color: AppColors.paper,
+                    padding: const EdgeInsets.all(10),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: <Widget>[
+                              OutlinedButton.icon(
+                                onPressed: actionState.isRunning
+                                    ? null
+                                    : () => _runDocumentAction(
+                                          label: 'Download',
+                                          action: () =>
+                                              widget.documentActions.download(
+                                            widget.draft,
+                                          ),
+                                        ),
+                                icon: const Icon(
+                                  Icons.download_outlined,
+                                  size: 17,
                                 ),
-                        icon: const Icon(Icons.download_outlined, size: 17),
-                        label: const Text('Download'),
-                      ),
-                      const SizedBox(width: 8),
-                      OutlinedButton.icon(
-                        onPressed: _isExporting
-                            ? null
-                            : () => _runDocumentAction(
-                                  label: 'print',
-                                  successMessage: 'The print dialog is ready.',
-                                  action: () =>
-                                      DocumentService.printResume(widget.draft),
+                                label: const Text('Download'),
+                              ),
+                              const SizedBox(width: 8),
+                              OutlinedButton.icon(
+                                onPressed: actionState.isRunning
+                                    ? null
+                                    : () => _runDocumentAction(
+                                          label: 'Print',
+                                          action: () =>
+                                              widget.documentActions.print(
+                                            widget.draft,
+                                          ),
+                                        ),
+                                icon: const Icon(
+                                  Icons.print_outlined,
+                                  size: 17,
                                 ),
-                        icon: const Icon(Icons.print_outlined, size: 17),
-                        label: const Text('Print'),
-                      ),
-                      const SizedBox(width: 8),
-                      FilledButton.icon(
-                        onPressed: _isExporting
-                            ? null
-                            : () => _runDocumentAction(
-                                  label: 'share',
-                                  successMessage: 'The share sheet is ready.',
-                                  action: () =>
-                                      DocumentService.shareResume(widget.draft),
+                                label: const Text('Print'),
+                              ),
+                              const SizedBox(width: 8),
+                              FilledButton.icon(
+                                onPressed: actionState.isRunning
+                                    ? null
+                                    : () => _runDocumentAction(
+                                          label: 'Share',
+                                          action: () =>
+                                              widget.documentActions.share(
+                                            widget.draft,
+                                          ),
+                                        ),
+                                icon: const Icon(
+                                  Icons.share_outlined,
+                                  size: 17,
                                 ),
-                        icon: const Icon(Icons.share_outlined, size: 17),
-                        label: const Text('Share to apps'),
-                      ),
-                      const SizedBox(width: 8),
-                      TextButton.icon(
-                        onPressed: _showPublicLinkInfo,
-                        icon: const Icon(Icons.link_rounded, size: 17),
-                        label: const Text('Share link'),
-                      ),
-                    ],
-                  ),
-                ),
+                                label: const Text('Share to apps'),
+                              ),
+                              const SizedBox(width: 8),
+                              TextButton.icon(
+                                onPressed: actionState.isRunning
+                                    ? null
+                                    : _showPublicLinkInfo,
+                                icon: const Icon(
+                                  Icons.link_rounded,
+                                  size: 17,
+                                ),
+                                label: const Text('Share link'),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (actionState.phase !=
+                            DocumentActionPhase.idle) ...<Widget>[
+                          const SizedBox(height: 8),
+                          _DocumentActionFeedback(state: actionState),
+                        ],
+                      ],
+                    ),
+                  );
+                },
               ),
             ],
           ),
@@ -936,17 +975,24 @@ class _ResumeBuilderPanelState extends State<ResumeBuilderPanel> {
           clipBehavior: Clip.antiAlias,
           child: Column(
             children: <Widget>[
-              _BuilderToolbar(
-                onPreview: _showPreview,
-                isExporting: _isExporting,
-                onExport: _isExporting
-                    ? null
-                    : () => _runDocumentAction(
-                          label: 'download',
-                          successMessage: 'Your PDF download is ready.',
-                          action: () =>
-                              DocumentService.downloadResume(widget.draft),
-                        ),
+              AnimatedBuilder(
+                animation: _documentActionController,
+                builder: (BuildContext context, Widget? child) {
+                  final bool isExporting =
+                      _documentActionController.state.isRunning;
+                  return _BuilderToolbar(
+                    onPreview: _showPreview,
+                    isExporting: isExporting,
+                    onExport: isExporting
+                        ? null
+                        : () => _runDocumentAction(
+                              label: 'Download',
+                              action: () => widget.documentActions.download(
+                                widget.draft,
+                              ),
+                            ),
+                  );
+                },
               ),
               const Divider(height: 1, color: AppColors.border),
               Expanded(
@@ -1076,61 +1122,154 @@ class _BuilderToolbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: 60,
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      child: Row(
-        children: <Widget>[
-          Container(
-            width: 8,
-            height: 8,
-            decoration: const BoxDecoration(
-              color: AppColors.success,
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: 8),
-          const Expanded(
-            child: Text(
-              'Draft active on this device',
-              style: TextStyle(color: AppColors.slate, fontSize: 11),
-            ),
-          ),
-          OutlinedButton.icon(
-            onPressed: onPreview,
-            icon: const Icon(Icons.visibility_outlined, size: 16),
-            label: const Text('Preview'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.ink,
-              side: const BorderSide(color: AppColors.border),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(5),
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final bool iconOnly = constraints.maxWidth < 420;
+        return Container(
+          height: 60,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: Row(
+            children: <Widget>[
+              Container(
+                width: 8,
+                height: 8,
+                decoration: const BoxDecoration(
+                  color: AppColors.success,
+                  shape: BoxShape.circle,
+                ),
               ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          FilledButton.icon(
-            onPressed: onExport,
-            icon: isExporting
-                ? const SizedBox(
-                    height: 14,
-                    width: 14,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: AppColors.white,
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  iconOnly ? 'Local draft' : 'Draft active on this device',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.slate,
+                    fontSize: 11,
+                  ),
+                ),
+              ),
+              if (iconOnly)
+                IconButton.outlined(
+                  tooltip: 'Preview PDF',
+                  onPressed: onPreview,
+                  icon: const Icon(Icons.visibility_outlined, size: 18),
+                )
+              else
+                OutlinedButton.icon(
+                  onPressed: onPreview,
+                  icon: const Icon(Icons.visibility_outlined, size: 16),
+                  label: const Text('Preview'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.ink,
+                    side: const BorderSide(color: AppColors.border),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(5),
                     ),
-                  )
-                : const Icon(Icons.download_outlined, size: 16),
-            label: Text(isExporting ? 'Preparing' : 'Download'),
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.cobalt,
-              foregroundColor: AppColors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(5),
-              ),
-            ),
+                  ),
+                ),
+              const SizedBox(width: 8),
+              if (iconOnly)
+                IconButton.filled(
+                  tooltip: isExporting ? 'Preparing PDF' : 'Download PDF',
+                  onPressed: onExport,
+                  icon: isExporting
+                      ? const SizedBox(
+                          height: 16,
+                          width: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppColors.white,
+                          ),
+                        )
+                      : const Icon(Icons.download_outlined, size: 18),
+                )
+              else
+                FilledButton.icon(
+                  onPressed: onExport,
+                  icon: isExporting
+                      ? const SizedBox(
+                          height: 14,
+                          width: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppColors.white,
+                          ),
+                        )
+                      : const Icon(Icons.download_outlined, size: 16),
+                  label: Text(isExporting ? 'Preparing' : 'Download'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.cobalt,
+                    foregroundColor: AppColors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(5),
+                    ),
+                  ),
+                ),
+            ],
           ),
-        ],
+        );
+      },
+    );
+  }
+}
+
+class _DocumentActionFeedback extends StatelessWidget {
+  const _DocumentActionFeedback({required this.state});
+
+  final DocumentActionState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool failed = state.phase == DocumentActionPhase.failed;
+    final bool unsupported = state.phase == DocumentActionPhase.unsupported;
+    final Color background =
+        failed || unsupported ? const Color(0xFFFFF7E7) : AppColors.selected;
+    final Color foreground =
+        failed || unsupported ? AppColors.ink : AppColors.cobalt;
+    return Semantics(
+      liveRegion: true,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(5),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Row(
+            children: <Widget>[
+              if (state.isRunning)
+                SizedBox(
+                  height: 14,
+                  width: 14,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: foreground,
+                  ),
+                )
+              else
+                Icon(
+                  state.phase == DocumentActionPhase.completed
+                      ? Icons.check_circle_outline
+                      : Icons.info_outline,
+                  color: foreground,
+                  size: 16,
+                ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  state.message,
+                  style: TextStyle(
+                    color: foreground,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1665,19 +1804,23 @@ class _PreviewWithScore extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
-          child: DualScoreBars(
-            quality: qualityScore,
-            jobMatch: jobMatchScore,
-            onDetails: onScoreDetails,
-            compact: MediaQuery.sizeOf(context).width < 520,
-          ),
-        ),
-        Expanded(child: ResumePreview(draft: draft)),
-      ],
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        return Column(
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+              child: DualScoreBars(
+                quality: qualityScore,
+                jobMatch: jobMatchScore,
+                onDetails: onScoreDetails,
+                compact: constraints.maxWidth < 520,
+              ),
+            ),
+            Expanded(child: ResumePreview(draft: draft)),
+          ],
+        );
+      },
     );
   }
 }
@@ -1718,20 +1861,27 @@ class _TrustItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        Icon(icon, color: const Color(0xFF9DB8FF), size: 18),
-        const SizedBox(width: 8),
-        Text(
-          label,
-          style: const TextStyle(
-            color: AppColors.white,
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxWidth: MediaQuery.sizeOf(context).width - 48,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(icon, color: const Color(0xFF9DB8FF), size: 18),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: AppColors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -1785,7 +1935,7 @@ class _FeatureSection extends StatelessWidget {
             );
           }
           return Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: cards
                 .map(
                   (Widget card) => Expanded(
@@ -2126,10 +2276,11 @@ class _RoadmapCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.paper,
-        border: Border.all(color: AppColors.border),
+    return Material(
+      color: AppColors.paper,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        side: const BorderSide(color: AppColors.border),
         borderRadius: BorderRadius.circular(9),
       ),
       child: ExpansionTile(

@@ -1,19 +1,29 @@
 name: resume_me
-description: A transparent, job-targeted CV builder for Bangladesh and global applicants.
+description: Host and share a verified resume PDF at a unique CVHere link.
 publish_to: "none"
-version: 0.1.0+1
+version: 1.1.0+11
 
 environment:
   sdk: ">=3.5.0 <4.0.0"
 
 dependencies:
+  crypto: ^3.0.7
+  cupertino_icons: ^1.0.8
   file_picker: ^11.0.2
   file_saver: ^0.4.0
   flutter:
     sdk: flutter
   flutter_svg: ^2.2.1
+  go_router: ^17.3.0
+  http: ^1.6.0
   pdf: ^3.13.0
+  pdfrx: ^2.4.7
   printing: ^5.15.0
+  share_plus: ^12.0.2
+  shared_preferences: ^2.5.5
+  supabase_flutter: ^2.16.0
+  url_launcher: ^6.3.2
+  web: ^1.1.1
 
 dev_dependencies:
   flutter_test:
@@ -28,3 +38,9 @@ flutter:
     - assets/cvhere-icon-48.png
     - assets/cvhere-icon-192.png
     - assets/cvhere-icon-512.png
+    - assets/demo/cvhere-demo-resume.pdf
+    - assets/fonts/NotoSans-Regular.ttf
+    - assets/fonts/NotoSans-Bold.ttf
+    - assets/fonts/NotoSansBengali-Regular.ttf
+    - assets/fonts/NotoSansBengali-Bold.ttf
+    - assets/fonts/OFL.txt

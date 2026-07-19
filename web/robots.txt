@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+Allow: /u/demo
+Disallow: /host
+Disallow: /login
+Disallow: /signup
+Disallow: /profile
+Disallow: /settings
+Disallow: /report/
+Disallow: /u/
+
+Sitemap: https://cvhere.me/sitemap.xml

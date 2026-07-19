@@ -5,7 +5,7 @@
   "display": "standalone",
   "background_color": "#F7F3EA",
   "theme_color": "#2457D6",
-  "description": "Build a truthful CV with transparent quality and job-match scores.",
+  "description": "Host an existing resume PDF at a clean, unique CVHere link.",
   "orientation": "portrait-primary",
   "prefer_related_applications": false,
   "icons": [

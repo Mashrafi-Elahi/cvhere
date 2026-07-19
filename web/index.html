@@ -6,7 +6,35 @@
     <meta content="IE=Edge" http-equiv="X-UA-Compatible">
     <meta
       name="description"
-      content="Build and scan a truthful CV for free, see transparent quality and job-match scores, export PDF, and preview upcoming context-aware AI and professional review plans."
+      content="Upload the résumé PDF you already trust, claim a unique CVHere link, and share a clean recruiter-ready page."
+    >
+    <meta
+      name="robots"
+      content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
+    >
+    <meta name="application-name" content="CVHere">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="CVHere">
+    <meta property="og:title" content="CVHere — Your CV lives here">
+    <meta
+      property="og:description"
+      content="One résumé PDF. One clean, memorable public link."
+    >
+    <meta property="og:url" content="https://cvhere.me/">
+    <meta
+      property="og:image"
+      content="https://cvhere.me/assets/assets/cvhere-icon-512.png"
+    >
+    <meta property="og:image:alt" content="CVHere logo">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="CVHere — Your CV lives here">
+    <meta
+      name="twitter:description"
+      content="Host the résumé PDF you already trust behind one clean link, then see owner-only view insights."
+    >
+    <meta
+      name="twitter:image"
+      content="https://cvhere.me/assets/assets/cvhere-icon-512.png"
     >
     <meta name="theme-color" content="#F7F3EA">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -17,8 +45,54 @@
     <link rel="apple-touch-icon" href="assets/assets/cvhere-icon-192.png">
     <link rel="manifest" href="manifest.json">
     <title>CVHere — Your CV lives here</title>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "CVHere",
+        "url": "https://cvhere.me/",
+        "applicationCategory": "BusinessApplication",
+        "operatingSystem": "Web, Android, iOS",
+        "description": "Host an existing résumé PDF behind a clean public link, keep publishing controls, and review owner-only CV view insights.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "author": {
+          "@type": "Person",
+          "name": "Mashrafi Elahi",
+          "url": "https://github.com/Mashrafi-Elahi"
+        },
+        "featureList": [
+          "Unique public CV link",
+          "Read-only recruiter PDF view",
+          "PDF download, print and sharing",
+          "Owner publishing controls",
+          "Owner-only CV View Insights"
+        ]
+      }
+    </script>
   </head>
   <body>
+    <noscript>
+      <main>
+        <h1>CVHere — host your résumé PDF behind one clean link</h1>
+        <p>
+          Claim a unique CVHere URL, upload the PDF you already trust, preview
+          the exact document, publish it for recruiters, and keep the ability
+          to replace or unpublish it.
+        </p>
+        <p>
+          Recruiters get a read-only PDF page with view, download, print, and
+          share actions. Owners get private CV View Insights with anonymous
+          view activity, approximate sources, countries, devices, and tracked
+          application links.
+        </p>
+        <p><a href="/u/demo">Open the recruiter-view demo</a></p>
+      </main>
+    </noscript>
+    <script src="seo_bootstrap.js"></script>
     <script src="flutter_bootstrap.js" async></script>
   </body>
 </html>

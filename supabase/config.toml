@@ -1,0 +1,14 @@
+[functions.public-cv]
+verify_jwt = false
+
+[functions.submit-report]
+verify_jwt = false
+
+[functions.record-view]
+verify_jwt = false
+
+[functions.upload-cv]
+verify_jwt = false
+
+[functions.delete-cv]
+verify_jwt = false
