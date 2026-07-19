@@ -408,7 +408,7 @@ class _AuthPitch extends StatelessWidget {
         const _AuthBenefit(
           Icons.visibility_outlined,
           'Owner-only insights',
-          'Approximate views without fake visitor identities.',
+          'One month included when you create an account.',
         ),
       ],
     );

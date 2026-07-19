@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import 'hosting/host_models.dart';
 import 'screens/auth_page.dart';
 import 'screens/blog_page.dart';
 import 'screens/host_page.dart';
+import 'screens/insights_demo_page.dart';
 import 'screens/landing_page.dart';
 import 'screens/not_found_page.dart';
 import 'screens/profile_page.dart';
@@ -16,9 +18,11 @@ GoRouter createCvHereRouter() {
   return GoRouter(
     debugLogDiagnostics: false,
     redirect: (BuildContext context, GoRouterState state) {
-      final String? subdomainUsername = _usernameFromSubdomain(Uri.base.host);
-      if (subdomainUsername != null &&
+      final ({String username, HostedDocumentKind kind})? subdomainDocument =
+          _documentFromSubdomain(Uri.base.host);
+      if (subdomainDocument != null &&
           !state.uri.path.startsWith('/u/') &&
+          !state.uri.path.startsWith('/r/') &&
           !state.uri.path.startsWith('/report/')) {
         final Map<String, String> query = <String, String>{
           if (state.uri.queryParameters['source'] case final String source)
@@ -27,7 +31,8 @@ GoRouter createCvHereRouter() {
             't': tracking,
         };
         return Uri(
-          path: '/u/$subdomainUsername',
+          path:
+              '/${subdomainDocument.kind.routeSegment}/${subdomainDocument.username}',
           queryParameters: query.isEmpty ? null : query,
         ).toString();
       }
@@ -41,13 +46,22 @@ GoRouter createCvHereRouter() {
       ),
       GoRoute(
         path: '/host',
-        builder: (BuildContext context, GoRouterState state) =>
-            const HostPage(),
+        builder: (BuildContext context, GoRouterState state) => HostPage(
+          key: ValueKey<String>(state.uri.toString()),
+          initialKind: state.uri.queryParameters['type'] == 'resume'
+              ? HostedDocumentKind.resume
+              : HostedDocumentKind.cv,
+        ),
       ),
       GoRoute(
         path: '/blog',
         builder: (BuildContext context, GoRouterState state) =>
             const BlogPage(),
+      ),
+      GoRoute(
+        path: '/demo/insights',
+        builder: (BuildContext context, GoRouterState state) =>
+            const InsightsDemoPage(),
       ),
       GoRoute(
         path: '/login',
@@ -78,9 +92,21 @@ GoRouter createCvHereRouter() {
         ),
       ),
       GoRoute(
+        path: '/r/:username',
+        builder: (BuildContext context, GoRouterState state) => PublicCvPage(
+          username: state.pathParameters['username']!.toLowerCase(),
+          documentKind: HostedDocumentKind.resume,
+          source: state.uri.queryParameters['source'],
+          trackingCode: state.uri.queryParameters['t'],
+        ),
+      ),
+      GoRoute(
         path: '/report/:username',
         builder: (BuildContext context, GoRouterState state) => ReportPage(
           username: state.pathParameters['username']!.toLowerCase(),
+          documentKind: state.uri.queryParameters['kind'] == 'resume'
+              ? HostedDocumentKind.resume
+              : HostedDocumentKind.cv,
         ),
       ),
       GoRoute(
@@ -99,12 +125,19 @@ String? _validReferrer(String? value) {
   return UsernamePolicy.normalize(value);
 }
 
-String? _usernameFromSubdomain(String host) {
+({String username, HostedDocumentKind kind})? _documentFromSubdomain(
+  String host,
+) {
   final String normalized = host.toLowerCase().split(':').first;
   if (!normalized.endsWith('.cvhere.me')) return null;
   final String label =
       normalized.substring(0, normalized.length - '.cvhere.me'.length);
   if (label.isEmpty || label.contains('.')) return null;
-  if (!UsernamePolicy.isValid(label)) return null;
-  return label;
+  final HostedDocumentKind kind = label.startsWith('resume-')
+      ? HostedDocumentKind.resume
+      : HostedDocumentKind.cv;
+  final String username =
+      kind == HostedDocumentKind.resume ? label.substring(7) : label;
+  if (!UsernamePolicy.isValid(username)) return null;
+  return (username: username, kind: kind);
 }

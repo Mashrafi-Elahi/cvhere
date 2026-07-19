@@ -7,6 +7,7 @@ import {
   immutablePdfPath,
   isOwnedPdfPath,
   isOwnedVersionPath,
+  maximumBytesFor,
   PdfUploadError,
   readPdfBody,
   requirePdfContentType,
@@ -161,8 +162,12 @@ test("rejects encrypted or malformed bytes before invoking the parser", async ()
 
 test("creates only immutable owner-scoped version paths", () => {
   const path = immutablePdfPath(userId, versionId);
-  assert.equal(path, `${userId}/versions/${versionId}.pdf`);
+  assert.equal(path, `${userId}/cv/versions/${versionId}.pdf`);
   assert.equal(isOwnedVersionPath(path, userId), true);
+  const resumePath = immutablePdfPath(userId, versionId, "resume");
+  assert.equal(resumePath, `${userId}/resume/versions/${versionId}.pdf`);
+  assert.equal(isOwnedVersionPath(resumePath, userId, "resume"), true);
+  assert.equal(isOwnedVersionPath(resumePath, userId, "cv"), false);
   assert.equal(
     isOwnedVersionPath(
       "650e8400-e29b-41d4-a716-446655440000/versions/"
@@ -174,6 +179,11 @@ test("creates only immutable owner-scoped version paths", () => {
   assert.equal(isOwnedVersionPath(`${userId}/current.pdf`, userId), false);
   assert.equal(isOwnedPdfPath(`${userId}/current.pdf`, userId), true);
   assert.equal(isOwnedPdfPath(path, userId), true);
+});
+
+test("enforces the separate CV and resume byte limits", () => {
+  assert.equal(maximumBytesFor("cv"), 10 * 1024 * 1024);
+  assert.equal(maximumBytesFor("resume"), 5 * 1024 * 1024);
 });
 
 test("does not trust client-side scan classifications", () => {

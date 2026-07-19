@@ -8,6 +8,7 @@ import {
 import {
   hashSalt,
   networkHint,
+  safeDocumentKind,
   safeUsername,
   sha256Hex,
 } from "../_shared/request_signals.ts";
@@ -35,9 +36,15 @@ Deno.serve(async (request) => {
   try {
     const body = await readSmallJson(request);
     const username = safeUsername(body.username);
+    const documentKind = safeDocumentKind(body.kind);
     const reason = typeof body.reason === "string" ? body.reason : "";
     const details = typeof body.details === "string" ? body.details.trim() : "";
-    if (!username || !reportReasons.has(reason) || details.length > 2000) {
+    if (
+      !username ||
+      !documentKind ||
+      !reportReasons.has(reason) ||
+      details.length > 2000
+    ) {
       return publicError(request, "invalid_report", 400);
     }
 
@@ -66,6 +73,7 @@ Deno.serve(async (request) => {
       "submit_public_report_internal",
       {
         p_username: username,
+        p_document_kind: documentKind,
         p_reason: reason,
         p_details: details,
         p_reporter_fingerprint_hash: fingerprint,

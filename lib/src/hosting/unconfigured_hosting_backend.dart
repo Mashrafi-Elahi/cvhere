@@ -69,7 +69,7 @@ class UnconfiguredHostingBackend implements HostingBackend {
       Future<HostedCvRecord>.error(_error);
 
   @override
-  Future<HostedCvRecord?> loadOwnerCv() =>
+  Future<HostedCvRecord?> loadOwnerDocument(HostedDocumentKind kind) =>
       Future<HostedCvRecord?>.error(_error);
 
   @override
@@ -81,6 +81,7 @@ class UnconfiguredHostingBackend implements HostingBackend {
   @override
   Future<HostedCvRecord> savePdf(
     ValidatedPdfUpload upload, {
+    required HostedDocumentKind documentKind,
     required String username,
     required String displayName,
     String? professionalTitle,
@@ -90,6 +91,7 @@ class UnconfiguredHostingBackend implements HostingBackend {
   @override
   Future<HostedCvRecord> requestManualReview(
     ValidatedPdfUpload upload, {
+    required HostedDocumentKind documentKind,
     required String username,
     required String displayName,
     String? professionalTitle,
@@ -97,18 +99,24 @@ class UnconfiguredHostingBackend implements HostingBackend {
       Future<HostedCvRecord>.error(_error);
 
   @override
-  Future<HostedCvRecord> setPublished(bool isPublished) =>
+  Future<HostedCvRecord> setPublished(
+    bool isPublished, {
+    required HostedDocumentKind documentKind,
+  }) =>
       Future<HostedCvRecord>.error(_error);
 
   @override
-  Future<void> deletePdf() => Future<void>.error(_error);
+  Future<void> deletePdf(HostedDocumentKind documentKind) =>
+      Future<void>.error(_error);
 
   @override
   Future<PublicCvRecord> resolvePublicCv(
     String username, {
+    required HostedDocumentKind documentKind,
     bool download = false,
   }) async {
-    if (username.toLowerCase() == 'demo') {
+    if (username.toLowerCase() == 'demo' &&
+        documentKind == HostedDocumentKind.cv) {
       final ByteData data =
           await rootBundle.load('assets/demo/cvhere-demo-resume.pdf');
       return PublicCvRecord(
@@ -119,6 +127,7 @@ class UnconfiguredHostingBackend implements HostingBackend {
         updatedAt: DateTime(2026, 7, 19),
         pdfBytes: data.buffer.asUint8List(),
         publishedCvId: 'demo-cv',
+        documentKind: HostedDocumentKind.cv,
       );
     }
     return Future<PublicCvRecord>.error(_error);
@@ -127,6 +136,7 @@ class UnconfiguredHostingBackend implements HostingBackend {
   @override
   Future<void> submitReport({
     required String username,
+    required HostedDocumentKind documentKind,
     required String reason,
     String? details,
   }) async {

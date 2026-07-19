@@ -51,7 +51,7 @@ class _BlogHero extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             const Text(
-              'FOUNDER NOTE · 7 MIN READ',
+              'DEVELOPER NOTE · 7 MIN READ',
               style: TextStyle(
                 color: Color(0xFF7FA7FF),
                 fontSize: 10,
@@ -99,7 +99,7 @@ class _BlogHero extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  'Mashrafi Elahi · Founder, CVHere',
+                  'Mashrafi Elahi · CSE student & developer',
                   style: TextStyle(
                     color: Colors.white,
                     fontSize: 13,

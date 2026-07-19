@@ -27,6 +27,7 @@ class LocalPdfScanner {
     PdfUploadCandidate candidate, {
     PdfScanCancellationToken? cancellationToken,
     PdfScanProgressCallback? onProgress,
+    int maximumBytes = maxHostedPdfBytes,
   }) async {
     final token = cancellationToken ?? PdfScanCancellationToken();
     PdfParserSession? session;
@@ -45,10 +46,10 @@ class LocalPdfScanner {
           'The selected file is empty.',
         );
       }
-      if (candidate.byteLength > maxHostedPdfBytes) {
-        throw const PdfValidationException(
+      if (candidate.byteLength > maximumBytes) {
+        throw PdfValidationException(
           PdfValidationFailure.fileTooLarge,
-          'The PDF must be 5 MB or smaller.',
+          'The PDF must be ${maximumBytes ~/ (1024 * 1024)} MB or smaller.',
         );
       }
 

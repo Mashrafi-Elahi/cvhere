@@ -1,11 +1,49 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pdf/widgets.dart' as pw;
 import 'package:resume_me/src/services/pdf_scanning/local_pdf_scanner.dart';
 import 'package:resume_me/src/services/pdf_scanning/pdf_scan_models.dart';
+import 'package:resume_me/src/services/pdf_scanning/pdfrx_pdf_document_parser.dart';
 
 void main() {
   group('LocalPdfScanner', () {
+    test('production parser accepts and counts a real two-page PDF', () async {
+      final document = pw.Document();
+      document
+        ..addPage(
+          pw.Page(
+            build: (_) => pw.Text(
+              'Ayesha Rahman\nExperience\nFlutter Developer\n'
+              'ayesha@example.com',
+            ),
+          ),
+        )
+        ..addPage(
+          pw.Page(
+            build: (_) => pw.Text(
+              'Education\nComputer Science\nSkills\nDart and Flutter',
+            ),
+          ),
+        );
+      final bytes = Uint8List.fromList(await document.save());
+
+      final result = await LocalPdfScanner(
+        parser: PdfrxPdfDocumentParser(initialize: () async {}),
+      ).scan(
+        PdfUploadCandidate(
+          fileName: 'two-page-cv.pdf',
+          bytes: bytes,
+          mimeType: 'application/pdf',
+        ),
+        maximumBytes: maxCvPdfBytes,
+      );
+
+      expect(result.pageCount, 2);
+      expect(result.fileSize, bytes.length);
+      expect(result.requiresManualReview, isFalse);
+    });
+
     test('runs every real stage and returns publishable metadata', () async {
       final session = _FakePdfParserSession(
         pageCount: 2,
@@ -119,6 +157,20 @@ Dart and Flutter
 
       expect(result.fileSize, maxHostedPdfBytes);
       expect(result.pageCount, maxHostedPdfPages);
+    });
+
+    test('accepts CV bytes above the resume limit when given the CV limit',
+        () async {
+      final bytes = Uint8List(maxResumePdfBytes + 1)
+        ..setRange(0, 5, '%PDF-'.codeUnits);
+      final result = await LocalPdfScanner(
+        parser: _FakePdfParser(_FakePdfParserSession()),
+      ).scan(
+        _candidate(bytes: bytes),
+        maximumBytes: maxCvPdfBytes,
+      );
+
+      expect(result.fileSize, maxResumePdfBytes + 1);
     });
 
     test('maps malformed and encrypted parser failures precisely', () async {

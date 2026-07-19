@@ -1,3 +1,5 @@
+import '../hosting/host_models.dart';
+
 class AppConfig {
   const AppConfig({
     required this.supabaseUrl,
@@ -39,10 +41,15 @@ class AppConfig {
 
   bool get accountServicesAvailable => hasSupabase || demoMode;
 
-  String publicCvUrl(String username) {
+  String publicDocumentUrl(
+    String username, {
+    HostedDocumentKind kind = HostedDocumentKind.cv,
+  }) {
     final String origin = siteOrigin.endsWith('/')
         ? siteOrigin.substring(0, siteOrigin.length - 1)
         : siteOrigin;
-    return '$origin/u/${username.toLowerCase()}';
+    return '$origin/${kind.routeSegment}/${username.toLowerCase()}';
   }
+
+  String publicCvUrl(String username) => publicDocumentUrl(username);
 }

@@ -14,12 +14,14 @@ import '../widgets/pdf_document_surface.dart';
 class PublicCvPage extends StatefulWidget {
   const PublicCvPage({
     required this.username,
+    this.documentKind = HostedDocumentKind.cv,
     this.source,
     this.trackingCode,
     super.key,
   });
 
   final String username;
+  final HostedDocumentKind documentKind;
   final String? source;
   final String? trackingCode;
 
@@ -44,6 +46,7 @@ class _PublicCvPageState extends State<PublicCvPage> {
   void didUpdateWidget(covariant PublicCvPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.username != widget.username ||
+        oldWidget.documentKind != widget.documentKind ||
         oldWidget.source != widget.source ||
         oldWidget.trackingCode != widget.trackingCode) {
       _cv = null;
@@ -59,8 +62,11 @@ class _PublicCvPageState extends State<PublicCvPage> {
       _loadError = null;
     });
     try {
-      final PublicCvRecord cv = await CvHereScope.controllerOf(context)
-          .resolvePublicCv(widget.username);
+      final PublicCvRecord cv =
+          await CvHereScope.controllerOf(context).resolvePublicCv(
+        widget.username,
+        documentKind: widget.documentKind,
+      );
       if (!mounted || generation != _loadGeneration) return;
       setState(() => _cv = cv);
     } catch (error) {
@@ -76,12 +82,21 @@ class _PublicCvPageState extends State<PublicCvPage> {
   @override
   Widget build(BuildContext context) {
     final PublicCvRecord? cv = _cv;
+    final String documentLabel = widget.documentKind.label;
     return Scaffold(
       backgroundColor: const Color(0xFFF1F3F7),
       floatingActionButton: cv?.availability == PublicCvAvailability.available
           ? _ReportFlag(
               key: const Key('report-cv-flag'),
-              onPressed: () => context.go('/report/${widget.username}'),
+              onPressed: () => context.go(
+                Uri(
+                  path: '/report/${widget.username}',
+                  queryParameters:
+                      widget.documentKind == HostedDocumentKind.resume
+                          ? <String, String>{'kind': 'resume'}
+                          : null,
+                ).toString(),
+              ),
             )
           : null,
       body: Column(
@@ -95,7 +110,7 @@ class _PublicCvPageState extends State<PublicCvPage> {
                       children: <Widget>[
                         CircularProgressIndicator(),
                         SizedBox(height: 14),
-                        Text('Loading published CV…'),
+                        Text('Loading published document…'),
                       ],
                     ),
                   )
@@ -103,7 +118,7 @@ class _PublicCvPageState extends State<PublicCvPage> {
                     ? _PublicState(
                         key: const Key('public-cv-load-failed'),
                         icon: Icons.cloud_off_outlined,
-                        title: 'The CV could not be loaded',
+                        title: 'The $documentLabel could not be loaded',
                         body:
                             'The public document service did not respond. Your '
                             'browser can retry without signing in.',
@@ -118,12 +133,14 @@ class _PublicCvPageState extends State<PublicCvPage> {
   }
 
   Widget _buildResolved(BuildContext context, PublicCvRecord cv) {
+    final String documentLabel = cv.documentKind.label;
+    final String documentLabelLower = cv.documentKind.lowercaseLabel;
     if (cv.availability == PublicCvAvailability.missing) {
       return _PublicState(
         key: const Key('public-cv-missing'),
         icon: Icons.link_off,
-        title: 'CV not found',
-        body: cv.message ?? 'No published CV uses this link.',
+        title: '$documentLabel not found',
+        body: cv.message ?? 'No published $documentLabelLower uses this link.',
         action: 'Go to CVHere',
         onPressed: () => context.go('/'),
       );
@@ -132,7 +149,7 @@ class _PublicCvPageState extends State<PublicCvPage> {
       return _PublicState(
         key: const Key('public-cv-unpublished'),
         icon: Icons.visibility_off_outlined,
-        title: 'This CV is private',
+        title: 'This $documentLabel is private',
         body: cv.message ?? 'The owner has unpublished this document.',
         action: 'Go to CVHere',
         onPressed: () => context.go('/'),
@@ -149,8 +166,15 @@ class _PublicCvPageState extends State<PublicCvPage> {
       );
     }
     final AppConfig config = CvHereScope.configOf(context);
-    final Uri publicUrl = Uri.parse(config.publicCvUrl(cv.username));
+    final Uri publicUrl = Uri.parse(
+      config.publicDocumentUrl(
+        cv.username,
+        kind: cv.documentKind,
+      ),
+    );
     final bool narrow = MediaQuery.sizeOf(context).width < 720;
+    final bool isDemo = cv.username.toLowerCase() == 'demo' &&
+        cv.documentKind == HostedDocumentKind.cv;
     return Column(
       children: <Widget>[
         ColoredBox(
@@ -171,6 +195,57 @@ class _PublicCvPageState extends State<PublicCvPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
+                          if (isDemo) ...<Widget>[
+                            Container(
+                              key: const Key('public-live-demo-badge'),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFE8EEFF),
+                                borderRadius: BorderRadius.circular(30),
+                              ),
+                              child: const Text(
+                                'LIVE DEMO · FICTIONAL CV',
+                                style: TextStyle(
+                                  color: AppColors.cobalt,
+                                  fontSize: 10,
+                                  letterSpacing: 1,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                          ] else ...<Widget>[
+                            Container(
+                              key: const Key('public-document-kind'),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: cv.documentKind.isTemporary
+                                    ? const Color(0xFFFFF4E5)
+                                    : const Color(0xFFE8EEFF),
+                                borderRadius: BorderRadius.circular(30),
+                              ),
+                              child: Text(
+                                cv.documentKind.isTemporary
+                                    ? 'TEMPORARY RÉSUMÉ'
+                                    : 'PUBLISHED CV',
+                                style: TextStyle(
+                                  color: cv.documentKind.isTemporary
+                                      ? const Color(0xFF9A5A00)
+                                      : AppColors.cobalt,
+                                  fontSize: 10,
+                                  letterSpacing: 1,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                          ],
                           Text(
                             cv.displayName ?? cv.username,
                             style: Theme.of(context).textTheme.titleLarge,
@@ -182,6 +257,48 @@ class _PublicCvPageState extends State<PublicCvPage> {
                               'Updated ${_date(cv.updatedAt!)}',
                               style: const TextStyle(fontSize: 12),
                             ),
+                          if (cv.documentKind.isTemporary &&
+                              cv.expiresAt != null)
+                            Text(
+                              'Available until ${_date(cv.expiresAt!)}',
+                              key: const Key('public-resume-expiry'),
+                              style: const TextStyle(
+                                color: AppColors.slate,
+                                fontSize: 12,
+                              ),
+                            ),
+                          if (isDemo)
+                            const Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  'Try the recruiter view and document actions. '
+                                  'No account or backend is required.',
+                                  key: Key('public-live-demo-description'),
+                                  style: TextStyle(
+                                    color: AppColors.slate,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          if (isDemo)
+                            TextButton.icon(
+                              key: const Key(
+                                'public-demo-owner-insights',
+                              ),
+                              onPressed: () => context.go('/demo/insights'),
+                              style: TextButton.styleFrom(
+                                padding: const EdgeInsets.only(top: 8),
+                              ),
+                              icon: const Icon(
+                                Icons.insights_outlined,
+                                size: 17,
+                              ),
+                              label: const Text(
+                                'See the signed-in Insights view',
+                              ),
+                            ),
                         ],
                       ),
                     ),
@@ -190,8 +307,12 @@ class _PublicCvPageState extends State<PublicCvPage> {
                         cv: cv,
                         publicUrl: publicUrl,
                         onOpenFullScreen: () => _openFullScreen(cv),
-                        resolveDownload: () => CvHereScope.controllerOf(context)
-                            .resolvePublicCv(cv.username, download: true),
+                        resolveDownload: () =>
+                            CvHereScope.controllerOf(context).resolvePublicCv(
+                          cv.username,
+                          documentKind: cv.documentKind,
+                          download: true,
+                        ),
                       ),
                   ],
                 ),
@@ -201,8 +322,12 @@ class _PublicCvPageState extends State<PublicCvPage> {
                     cv: cv,
                     publicUrl: publicUrl,
                     onOpenFullScreen: () => _openFullScreen(cv),
-                    resolveDownload: () => CvHereScope.controllerOf(context)
-                        .resolvePublicCv(cv.username, download: true),
+                    resolveDownload: () =>
+                        CvHereScope.controllerOf(context).resolvePublicCv(
+                      cv.username,
+                      documentKind: cv.documentKind,
+                      download: true,
+                    ),
                   ),
                 ],
               ],
@@ -224,6 +349,9 @@ class _PublicCvPageState extends State<PublicCvPage> {
                       cv: cv,
                       compact: narrow,
                       onLoaded: () => _onPdfLoaded(cv),
+                      onOpenExternally: () => _openPdfExternally(cv),
+                      failureFallback:
+                          isDemo ? const _DemoCvPreviewFallback() : null,
                     ),
                   ),
                 ),
@@ -248,24 +376,53 @@ class _PublicCvPageState extends State<PublicCvPage> {
   }
 
   Future<void> _openFullScreen(PublicCvRecord cv) {
+    final bool isDemo = cv.username.toLowerCase() == 'demo';
     return Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         fullscreenDialog: true,
         builder: (BuildContext context) => Scaffold(
           backgroundColor: const Color(0xFF151A23),
           appBar: AppBar(
-            title: Text('${cv.displayName ?? cv.username} · PDF'),
+            title: Text(
+              '${cv.displayName ?? cv.username} · ${cv.documentKind.label}',
+            ),
             backgroundColor: AppColors.ink,
             foregroundColor: Colors.white,
+            actions: <Widget>[
+              IconButton(
+                tooltip: cv.signedPdfUri == null
+                    ? 'Download PDF'
+                    : 'Open PDF in browser',
+                onPressed: () => _openPdfExternally(cv),
+                icon: Icon(
+                  cv.signedPdfUri == null
+                      ? Icons.download_outlined
+                      : Icons.open_in_new,
+                ),
+              ),
+            ],
           ),
           body: SafeArea(
             child: PdfDocumentSurface.fromPublicCv(
               cv: cv,
               compact: true,
+              onOpenExternally: () => _openPdfExternally(cv),
+              failureFallback: isDemo ? const _DemoCvPreviewFallback() : null,
             ),
           ),
         ),
       ),
+    );
+  }
+
+  Future<void> _openPdfExternally(PublicCvRecord cv) async {
+    final Future<LinkActionOutcome> action = cv.signedPdfUri != null
+        ? LinkActions.open(cv.signedPdfUri!)
+        : LinkActions.downloadPdf(cv);
+    await _publicNotify(
+      context,
+      action,
+      cv.signedPdfUri != null ? 'PDF opened.' : 'PDF saved.',
     );
   }
 }
@@ -305,6 +462,55 @@ class _ReportFlag extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _DemoCvPreviewFallback extends StatelessWidget {
+  const _DemoCvPreviewFallback();
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      key: const Key('public-demo-preview-fallback'),
+      color: const Color(0xFFE7EAF0),
+      child: Stack(
+        children: <Widget>[
+          Positioned.fill(
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Image.asset(
+                'assets/demo/cvhere-demo-preview.png',
+                fit: BoxFit.contain,
+                filterQuality: FilterQuality.high,
+                semanticLabel: 'Preview of the fictional live-demo CV',
+              ),
+            ),
+          ),
+          const Positioned(
+            left: 14,
+            bottom: 14,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: AppColors.ink,
+                borderRadius: BorderRadius.all(Radius.circular(30)),
+              ),
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                child: Text(
+                  'PREVIEW FALLBACK',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 9,
+                    letterSpacing: 1,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -381,7 +587,10 @@ class _DocumentActions extends StatelessWidget {
           tooltip: 'Share link',
           onPressed: () => _publicNotify(
             context,
-            LinkActions.shareLink(publicUrl),
+            LinkActions.shareLink(
+              publicUrl,
+              subject: 'My ${cv.documentKind.label} on CVHere',
+            ),
             'Share opened.',
           ),
           icon: const Icon(Icons.share_outlined),
@@ -391,7 +600,10 @@ class _DocumentActions extends StatelessWidget {
           tooltip: 'Share on WhatsApp',
           onPressed: () => _publicNotify(
             context,
-            LinkActions.whatsapp(publicUrl),
+            LinkActions.whatsapp(
+              publicUrl,
+              documentLabel: cv.documentKind.label,
+            ),
             'WhatsApp opened.',
           ),
           icon: const Icon(Icons.chat_outlined),
@@ -401,7 +613,10 @@ class _DocumentActions extends StatelessWidget {
           onSelected: (String value) {
             final Future<LinkActionOutcome> action = switch (value) {
               'linkedin' => LinkActions.linkedin(publicUrl),
-              'email' => LinkActions.email(publicUrl),
+              'email' => LinkActions.email(
+                  publicUrl,
+                  documentLabel: cv.documentKind.label,
+                ),
               'facebook' => LinkActions.facebook(publicUrl),
               _ => LinkActions.sharePdf(cv),
             };

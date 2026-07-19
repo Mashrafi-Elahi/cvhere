@@ -158,6 +158,96 @@ void main() {
       expect(controller.scanning, isFalse);
     });
 
+    test(
+      'CV and temporary resume publish independently under one username',
+      () async {
+        final LocalHostingBackend backend = LocalHostingBackend(persist: false);
+        final CvHereController controller = CvHereController(
+          backend: backend,
+          pdfScanner: const LocalPdfScanner(
+            parser: _ImmediateParser(
+              pageCount: 2,
+              extractedText: _resumeText,
+            ),
+          ),
+        );
+        addTearDown(controller.dispose);
+
+        await controller.initialize();
+        await controller.signUp(
+          email: 'two-slots@gmail.com',
+          password: 'correct-horse',
+          displayName: 'Two Slots',
+        );
+        await controller.claimUsername(
+          username: 'two-slots',
+          displayName: 'Two Slots',
+        );
+
+        await controller.scanPdf(
+          PdfUploadCandidate(
+            fileName: 'career-cv.pdf',
+            bytes: _pdfBytes(3),
+          ),
+          documentKind: HostedDocumentKind.cv,
+        );
+        await controller.uploadValidatedPdf(
+          username: 'two-slots',
+          displayName: 'Two Slots',
+          documentKind: HostedDocumentKind.cv,
+        );
+        await controller.setPublished(
+          true,
+          documentKind: HostedDocumentKind.cv,
+        );
+
+        controller.selectDocumentKind(HostedDocumentKind.resume);
+        await controller.scanPdf(
+          PdfUploadCandidate(
+            fileName: 'job-resume.pdf',
+            bytes: _pdfBytes(4),
+          ),
+          documentKind: HostedDocumentKind.resume,
+        );
+        await controller.uploadValidatedPdf(
+          username: 'two-slots',
+          displayName: 'Two Slots',
+          documentKind: HostedDocumentKind.resume,
+        );
+        await controller.setPublished(
+          true,
+          documentKind: HostedDocumentKind.resume,
+        );
+
+        expect(controller.ownerCv?.isPublished, isTrue);
+        expect(controller.ownerCv?.expiresAt, isNull);
+        expect(controller.ownerResume?.isPublished, isTrue);
+        expect(controller.ownerResume?.expiresAt, isNotNull);
+        expect(
+          controller.ownerResume!.expiresAt!.difference(DateTime.now()).inDays,
+          inInclusiveRange(29, 30),
+        );
+
+        final PublicCvRecord publicCv = await controller.resolvePublicCv(
+          'two-slots',
+          documentKind: HostedDocumentKind.cv,
+        );
+        final PublicCvRecord publicResume = await controller.resolvePublicCv(
+          'two-slots',
+          documentKind: HostedDocumentKind.resume,
+        );
+        expect(publicCv.documentKind, HostedDocumentKind.cv);
+        expect(publicResume.documentKind, HostedDocumentKind.resume);
+
+        await controller.setPublished(
+          false,
+          documentKind: HostedDocumentKind.resume,
+        );
+        expect(controller.ownerResume?.isPublished, isFalse);
+        expect(controller.ownerCv?.isPublished, isTrue);
+      },
+    );
+
     test('cancelling an in-flight scan clears only staged data', () async {
       final _RaceParser parser = _RaceParser(
         secondSession: _FakeSession(

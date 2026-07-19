@@ -5,6 +5,7 @@ import {
   publicError,
 } from "../_shared/http.ts";
 import { isOwnedPdfPath } from "../_shared/pdf_upload.ts";
+import { safeDocumentKind } from "../_shared/request_signals.ts";
 import {
   authenticatedUserId,
   serviceClient,
@@ -33,13 +34,23 @@ Deno.serve(async (request) => {
   }
 
   try {
+    const requestUrl = new URL(request.url);
+    const documentKind = safeDocumentKind(
+      requestUrl.searchParams.get("kind"),
+    );
+    if (!documentKind) {
+      return publicError(request, "invalid_document_kind", 400);
+    }
     const client = serviceClient();
     const userId = await authenticatedUserId(request, client);
     if (!userId) return publicError(request, "authentication_required", 401);
 
     const { data: begun, error: beginError } = await client.rpc(
-      "begin_cv_delete_internal",
-      { p_user_id: userId },
+      "begin_document_delete_internal",
+      {
+        p_user_id: userId,
+        p_document_kind: documentKind,
+      },
     );
     if (beginError) {
       return publicError(request, "pdf_delete_unavailable", 503);
@@ -47,7 +58,7 @@ Deno.serve(async (request) => {
 
     const storagePath = storagePathFrom(begun);
     if (!storagePath) return publicError(request, "pdf_not_found", 404);
-    if (!isOwnedPdfPath(storagePath, userId)) {
+    if (!isOwnedPdfPath(storagePath, userId, documentKind)) {
       return publicError(request, "invalid_pdf_storage_path", 409);
     }
 
@@ -59,9 +70,10 @@ Deno.serve(async (request) => {
     }
 
     const { data: finished, error: finishError } = await client.rpc(
-      "finish_cv_delete_internal",
+      "finish_document_delete_internal",
       {
         p_user_id: userId,
+        p_document_kind: documentKind,
         p_storage_path: storagePath,
       },
     );

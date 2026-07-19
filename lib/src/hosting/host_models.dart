@@ -4,6 +4,29 @@ enum AuthProviderKind { google, linkedin }
 
 enum ResumeDecision { likelyResume, uncertain, unlikelyResume }
 
+enum HostedDocumentKind {
+  cv,
+  resume;
+
+  static HostedDocumentKind fromStorageValue(Object? value) {
+    return switch (value) {
+      null || 'cv' => HostedDocumentKind.cv,
+      'resume' => HostedDocumentKind.resume,
+      _ => throw FormatException('Unsupported document kind: $value'),
+    };
+  }
+
+  String get storageValue => name;
+  String get label => this == HostedDocumentKind.cv ? 'CV' : 'Résumé';
+  String get lowercaseLabel => this == HostedDocumentKind.cv ? 'CV' : 'résumé';
+  String get routeSegment => this == HostedDocumentKind.cv ? 'u' : 'r';
+  int get maximumPdfBytes =>
+      this == HostedDocumentKind.cv ? 10 * 1024 * 1024 : 5 * 1024 * 1024;
+  bool get isTemporary => this == HostedDocumentKind.resume;
+  Duration? get publicationLifetime =>
+      isTemporary ? const Duration(days: 30) : null;
+}
+
 extension ResumeDecisionStorage on ResumeDecision {
   String get storageValue => switch (this) {
         ResumeDecision.likelyResume => 'likely_resume',
@@ -73,10 +96,12 @@ class HostedCvRecord {
     required this.scanStatus,
     required this.isPublished,
     required this.updatedAt,
+    this.documentKind = HostedDocumentKind.cv,
     this.professionalTitle,
     this.localBytes,
     this.publishedCvId,
     this.privatePdfUri,
+    this.expiresAt,
   });
 
   factory HostedCvRecord.fromJson(Map<String, dynamic> json) {
@@ -91,8 +116,10 @@ class HostedCvRecord {
       isPublished: json['isPublished'] as bool? ?? false,
       updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? '') ??
           DateTime.fromMillisecondsSinceEpoch(0),
+      documentKind: HostedDocumentKind.fromStorageValue(json['documentKind']),
       professionalTitle: json['professionalTitle'] as String?,
       publishedCvId: json['publishedCvId'] as String?,
+      expiresAt: DateTime.tryParse(json['expiresAt'] as String? ?? ''),
     );
   }
 
@@ -106,9 +133,11 @@ class HostedCvRecord {
   final String scanStatus;
   final bool isPublished;
   final DateTime updatedAt;
+  final HostedDocumentKind documentKind;
   final Uint8List? localBytes;
   final String? publishedCvId;
   final Uri? privatePdfUri;
+  final DateTime? expiresAt;
 
   HostedCvRecord copyWith({
     String? username,
@@ -120,10 +149,13 @@ class HostedCvRecord {
     String? scanStatus,
     bool? isPublished,
     DateTime? updatedAt,
+    HostedDocumentKind? documentKind,
     Uint8List? localBytes,
     bool clearLocalBytes = false,
     String? publishedCvId,
     Uri? privatePdfUri,
+    DateTime? expiresAt,
+    bool clearExpiresAt = false,
   }) {
     return HostedCvRecord(
       ownerId: ownerId,
@@ -136,9 +168,11 @@ class HostedCvRecord {
       scanStatus: scanStatus ?? this.scanStatus,
       isPublished: isPublished ?? this.isPublished,
       updatedAt: updatedAt ?? this.updatedAt,
+      documentKind: documentKind ?? this.documentKind,
       localBytes: clearLocalBytes ? null : (localBytes ?? this.localBytes),
       publishedCvId: publishedCvId ?? this.publishedCvId,
       privatePdfUri: privatePdfUri ?? this.privatePdfUri,
+      expiresAt: clearExpiresAt ? null : (expiresAt ?? this.expiresAt),
     );
   }
 
@@ -153,12 +187,17 @@ class HostedCvRecord {
         'scanStatus': scanStatus,
         'isPublished': isPublished,
         'updatedAt': updatedAt.toUtc().toIso8601String(),
+        'documentKind': documentKind.storageValue,
         'publishedCvId': publishedCvId,
+        'expiresAt': expiresAt?.toUtc().toIso8601String(),
       };
 
   bool get hasPdf =>
       originalFilename.isNotEmpty &&
       (localBytes != null || privatePdfUri != null);
+
+  bool get isExpired =>
+      expiresAt != null && !expiresAt!.isAfter(DateTime.now().toUtc());
 
   PublicCvRecord asOwnerPreview() {
     return PublicCvRecord(
@@ -167,9 +206,11 @@ class HostedCvRecord {
       displayName: displayName,
       professionalTitle: professionalTitle,
       updatedAt: updatedAt,
+      documentKind: documentKind,
       pdfBytes: localBytes,
       signedPdfUri: privatePdfUri,
       publishedCvId: publishedCvId,
+      expiresAt: expiresAt,
     );
   }
 }
@@ -185,6 +226,8 @@ class PublicCvRecord {
     this.signedPdfUri,
     this.message,
     this.publishedCvId,
+    this.documentKind = HostedDocumentKind.cv,
+    this.expiresAt,
   });
 
   final PublicCvAvailability availability;
@@ -196,10 +239,15 @@ class PublicCvRecord {
   final Uri? signedPdfUri;
   final String? message;
   final String? publishedCvId;
+  final HostedDocumentKind documentKind;
+  final DateTime? expiresAt;
 
   bool get canDisplayPdf =>
       availability == PublicCvAvailability.available &&
       (pdfBytes != null || signedPdfUri != null);
+
+  bool get isExpired =>
+      expiresAt != null && !expiresAt!.isAfter(DateTime.now().toUtc());
 }
 
 class HostingException implements Exception {

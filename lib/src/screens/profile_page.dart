@@ -6,6 +6,7 @@ import '../config/app_config.dart';
 import '../hosting/cvhere_controller.dart';
 import '../hosting/host_models.dart';
 import '../hosting/link_actions.dart';
+import '../models/referral_reward.dart';
 import '../widgets/brand_shell.dart';
 import '../widgets/cvhere_scope.dart';
 import '../widgets/pdf_document_surface.dart';
@@ -36,7 +37,11 @@ class _ProfilePageState extends State<ProfilePage> {
         if (mounted) controller.registerReferral(widget.referrer);
       });
     }
-    if (!_insightsRequested && controller.ownerCv?.publishedCvId != null) {
+    if (!_insightsRequested &&
+        controller
+                .ownerDocument(controller.selectedDocumentKind)
+                ?.publishedCvId !=
+            null) {
       _insightsRequested = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) controller.loadInsights(days: _rangeDays);
@@ -69,17 +74,22 @@ class _ProfilePageState extends State<ProfilePage> {
         onPressed: () => context.go('/login'),
       );
     }
-    final HostedCvRecord? cv = controller.ownerCv;
-    if (cv == null || cv.username.isEmpty) {
+    final HostedCvRecord? profile = controller.ownerProfile;
+    if (profile == null || profile.username.isEmpty) {
       return _ProfileGate(
         title: 'Claim your public link first',
-        body: 'Choose a unique username before uploading your résumé PDF.',
+        body: 'Choose a unique username before uploading a CV or résumé PDF.',
         action: 'Start hosting',
         onPressed: () => context.go('/host'),
       );
     }
+    final HostedDocumentKind kind = controller.selectedDocumentKind;
+    final HostedCvRecord cv =
+        controller.ownerDocument(kind) ?? _emptySlot(profile, kind);
     final AppConfig config = CvHereScope.configOf(context);
-    final Uri publicUrl = Uri.parse(config.publicCvUrl(cv.username));
+    final Uri publicUrl = Uri.parse(
+      config.publicDocumentUrl(cv.username, kind: kind),
+    );
     return Scaffold(
       body: Column(
         children: <Widget>[
@@ -102,7 +112,7 @@ class _ProfilePageState extends State<ProfilePage> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: <Widget>[
                                 Text(
-                                  'Your CV',
+                                  'Your ${kind.label}',
                                   style:
                                       Theme.of(context).textTheme.headlineLarge,
                                 ),
@@ -124,9 +134,27 @@ class _ProfilePageState extends State<ProfilePage> {
                 SliverToBoxAdapter(
                   child: PageWidth(
                     padding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
+                    child: _ProfileDocumentSelector(
+                      selected: kind,
+                      onChanged: (HostedDocumentKind value) {
+                        controller.selectDocumentKind(value);
+                        _insightsRequested =
+                            controller.ownerDocument(value)?.publishedCvId !=
+                                null;
+                        if (_insightsRequested) {
+                          controller.loadInsights(days: _rangeDays);
+                        }
+                      },
+                    ),
+                  ),
+                ),
+                SliverToBoxAdapter(
+                  child: PageWidth(
+                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
                     child: _PublicLinkBar(
                       url: publicUrl,
                       username: cv.username,
+                      documentKind: kind,
                     ),
                   ),
                 ),
@@ -142,7 +170,7 @@ class _ProfilePageState extends State<ProfilePage> {
                         final Widget details = _OwnerDetails(
                           cv: cv,
                           publicUrl: publicUrl,
-                          onDelete: () => _deletePdf(controller),
+                          onDelete: () => _deletePdf(controller, kind),
                         );
                         final Widget preview = _OwnerPreview(cv: cv);
                         return narrow
@@ -204,13 +232,36 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
-  Future<void> _deletePdf(CvHereController controller) async {
+  HostedCvRecord _emptySlot(
+    HostedCvRecord profile,
+    HostedDocumentKind kind,
+  ) {
+    return HostedCvRecord(
+      ownerId: profile.ownerId,
+      username: profile.username,
+      displayName: profile.displayName,
+      professionalTitle: profile.professionalTitle,
+      originalFilename: '',
+      fileSize: 0,
+      pageCount: 0,
+      scanStatus: 'not_scanned',
+      isPublished: false,
+      updatedAt: profile.updatedAt,
+      documentKind: kind,
+    );
+  }
+
+  Future<void> _deletePdf(
+    CvHereController controller,
+    HostedDocumentKind kind,
+  ) async {
     final bool? confirmed = await showDialog<bool>(
       context: context,
       builder: (BuildContext context) => AlertDialog(
-        title: const Text('Delete hosted PDF?'),
-        content: const Text(
-          'The CV will be unpublished first. Your username remains yours.',
+        title: Text('Delete hosted ${kind.label} PDF?'),
+        content: Text(
+          'The ${kind.label} will be unpublished first. '
+          'Your username remains yours.',
         ),
         actions: <Widget>[
           TextButton(
@@ -225,7 +276,42 @@ class _ProfilePageState extends State<ProfilePage> {
         ],
       ),
     );
-    if (confirmed == true) await controller.deletePdf();
+    if (confirmed == true) {
+      await controller.deletePdf(documentKind: kind);
+    }
+  }
+}
+
+class _ProfileDocumentSelector extends StatelessWidget {
+  const _ProfileDocumentSelector({
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final HostedDocumentKind selected;
+  final ValueChanged<HostedDocumentKind> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return SegmentedButton<HostedDocumentKind>(
+      key: const Key('profile-document-kind'),
+      segments: const <ButtonSegment<HostedDocumentKind>>[
+        ButtonSegment<HostedDocumentKind>(
+          value: HostedDocumentKind.cv,
+          icon: Icon(Icons.description_outlined),
+          label: Text('CV · permanent · 10 MB'),
+        ),
+        ButtonSegment<HostedDocumentKind>(
+          value: HostedDocumentKind.resume,
+          icon: Icon(Icons.schedule_outlined),
+          label: Text('Résumé · 30 days · 5 MB'),
+        ),
+      ],
+      selected: <HostedDocumentKind>{selected},
+      onSelectionChanged: (Set<HostedDocumentKind> values) {
+        if (values.isNotEmpty) onChanged(values.first);
+      },
+    );
   }
 }
 
@@ -259,10 +345,12 @@ class _PublicLinkBar extends StatelessWidget {
   const _PublicLinkBar({
     required this.url,
     required this.username,
+    required this.documentKind,
   });
 
   final Uri url;
   final String username;
+  final HostedDocumentKind documentKind;
 
   @override
   Widget build(BuildContext context) {
@@ -315,14 +403,18 @@ class _PublicLinkBar extends StatelessWidget {
             label: const Text('Copy'),
           ),
           OutlinedButton.icon(
-            onPressed: () => context.go('/u/$username'),
+            onPressed: () =>
+                context.go('/${documentKind.routeSegment}/$username'),
             icon: const Icon(Icons.open_in_new, size: 18),
             label: const Text('Open'),
           ),
           OutlinedButton.icon(
             onPressed: () => _notify(
               context,
-              LinkActions.shareLink(url),
+              LinkActions.shareLink(
+                url,
+                subject: 'My ${documentKind.label} on CVHere',
+              ),
               success: 'Share opened.',
             ),
             icon: const Icon(Icons.share_outlined, size: 18),
@@ -331,7 +423,10 @@ class _PublicLinkBar extends StatelessWidget {
           OutlinedButton.icon(
             onPressed: () => _notify(
               context,
-              LinkActions.whatsapp(url),
+              LinkActions.whatsapp(
+                url,
+                documentLabel: documentKind.label,
+              ),
               success: 'WhatsApp opened.',
             ),
             icon: const Icon(Icons.chat_outlined, size: 18),
@@ -369,7 +464,7 @@ class _OwnerDetails extends StatelessWidget {
         children: <Widget>[
           _DetailRow('Username', cv.username),
           _DetailRow(
-            'Current PDF',
+            'Current ${cv.documentKind.label} PDF',
             cv.originalFilename.isEmpty
                 ? 'No PDF uploaded'
                 : cv.originalFilename,
@@ -381,12 +476,24 @@ class _OwnerDetails extends StatelessWidget {
           ),
           _DetailRow('Scan status', _scanLabel(cv.scanStatus)),
           _DetailRow('Last updated', _date(cv.updatedAt)),
+          if (cv.documentKind.isTemporary)
+            _DetailRow(
+              'Temporary link',
+              cv.expiresAt == null
+                  ? 'Starts a new 30-day window when published'
+                  : cv.isExpired
+                      ? 'Expired ${_date(cv.expiresAt!)}'
+                      : 'Expires ${_date(cv.expiresAt!)}',
+            ),
           const SizedBox(height: 12),
           FilledButton.icon(
             key: Key(cv.isPublished ? 'profile-unpublish' : 'profile-publish'),
             onPressed: cv.originalFilename.isEmpty || controller.busy
                 ? null
-                : () => controller.setPublished(!cv.isPublished),
+                : () => controller.setPublished(
+                      !cv.isPublished,
+                      documentKind: cv.documentKind,
+                    ),
             icon: Icon(
               cv.isPublished
                   ? Icons.visibility_off_outlined
@@ -397,7 +504,9 @@ class _OwnerDetails extends StatelessWidget {
           const SizedBox(height: 10),
           OutlinedButton.icon(
             key: const Key('replace-pdf'),
-            onPressed: () => context.go('/host'),
+            onPressed: () => context.go(
+              '/host?type=${cv.documentKind.storageValue}',
+            ),
             icon: const Icon(Icons.swap_horiz),
             label: Text(
                 cv.originalFilename.isEmpty ? 'Upload PDF' : 'Replace PDF'),
@@ -1133,7 +1242,7 @@ class _ReferralPanelState extends State<_ReferralPanel> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               const Text(
-                'Refer friends. Earn supporter badges.',
+                'Refer friends. Unlock CV View Insights.',
                 style: TextStyle(
                   color: Colors.white,
                   fontFamily: 'Georgia',
@@ -1143,7 +1252,8 @@ class _ReferralPanelState extends State<_ReferralPanel> {
               const SizedBox(height: 6),
               const Text(
                 'Help a friend claim their unique URL before someone else '
-                'does. A referral counts after they claim a CVHere link.',
+                'does. A referral counts after they claim a CVHere link. '
+                'Your verified total carries into the launch reward.',
                 style: TextStyle(color: Color(0xFFB9C2D0)),
               ),
               const SizedBox(height: 16),
@@ -1224,23 +1334,15 @@ class _ReferralProgress extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ({int target, String title}) next = switch (count) {
-      < 1 => (target: 1, title: 'Founding Referrer'),
-      < 3 => (target: 3, title: 'Community Builder'),
-      < 5 => (target: 5, title: 'CVHere Champion'),
-      _ => (target: count, title: 'CVHere Champion'),
-    };
-    final String? unlocked = switch (count) {
-      >= 5 => 'CVHere Champion unlocked',
-      >= 3 => 'Community Builder unlocked',
-      >= 1 => 'Founding Referrer unlocked',
-      _ => null,
-    };
-    final String message = count >= 5
-        ? '$count verified referrals · CVHere Champion unlocked'
+    final ReferralReward? next = ReferralReward.nextFor(count);
+    final ReferralReward? unlocked = ReferralReward.unlockedFor(count);
+    final String? unlockedLabel =
+        unlocked == null ? null : '${unlocked.accessLabel} unlocked';
+    final String message = next == null
+        ? '$count verified referrals · ${unlocked!.accessLabel} unlocked'
         : '$count verified · '
-            '${unlocked == null ? '' : '$unlocked · '}'
-            '${next.target - count} to ${next.title}';
+            '${unlockedLabel == null ? '' : '$unlockedLabel · '}'
+            '${next.verifiedReferrals - count} to ${next.accessLabel}';
     return Semantics(
       key: const Key('referral-progress'),
       label: message,
@@ -1269,9 +1371,11 @@ class _ReferralProgress extends StatelessWidget {
               borderRadius: BorderRadius.circular(30),
             ),
             child: Text(
-              count >= 5
-                  ? 'CVHere Champion'
-                  : unlocked ?? '${next.target - count} to ${next.title}',
+              next == null
+                  ? unlocked!.accessLabel
+                  : unlockedLabel ??
+                      '${next.verifiedReferrals - count} to '
+                          '${next.accessLabel}',
               style: const TextStyle(
                 color: Colors.white,
                 fontSize: 12,

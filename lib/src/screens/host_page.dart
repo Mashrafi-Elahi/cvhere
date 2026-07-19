@@ -16,7 +16,12 @@ import '../widgets/cvhere_scope.dart';
 import '../widgets/pdf_document_surface.dart';
 
 class HostPage extends StatefulWidget {
-  const HostPage({super.key});
+  const HostPage({
+    this.initialKind = HostedDocumentKind.cv,
+    super.key,
+  });
+
+  final HostedDocumentKind initialKind;
 
   @override
   State<HostPage> createState() => _HostPageState();
@@ -31,12 +36,17 @@ class _HostPageState extends State<HostPage> {
   bool _checkingUsername = false;
   Timer? _usernameDebounce;
   int _availabilityGeneration = 0;
+  bool _initialKindApplied = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final controller = CvHereScope.controllerOf(context);
-    final HostedCvRecord? cv = controller.ownerCv;
+    if (!_initialKindApplied) {
+      _initialKindApplied = true;
+      controller.selectDocumentKind(widget.initialKind, notify: false);
+    }
+    final HostedCvRecord? cv = controller.ownerProfile;
     if (_displayNameController.text.isEmpty) {
       _displayNameController.text =
           cv?.displayName ?? controller.account?.displayName ?? '';
@@ -62,7 +72,11 @@ class _HostPageState extends State<HostPage> {
   Widget build(BuildContext context) {
     final controller = CvHereScope.controllerOf(context);
     final AccountIdentity? account = controller.account;
-    final HostedCvRecord? cv = controller.ownerCv;
+    final HostedCvRecord? profile = controller.ownerProfile;
+    final HostedDocumentKind kind = controller.selectedDocumentKind;
+    final HostedCvRecord? savedDocument = controller.ownerDocument(kind);
+    final HostedCvRecord? cv =
+        savedDocument ?? (profile == null ? null : _emptySlot(profile, kind));
 
     if (controller.initializing) {
       return const Scaffold(
@@ -106,7 +120,7 @@ class _HostPageState extends State<HostPage> {
       );
     }
 
-    final bool hasProfile = cv?.username.isNotEmpty == true;
+    final bool hasProfile = profile?.username.isNotEmpty == true;
     final PdfUploadCandidate? candidate = controller.uploadCandidate;
     final PublicCvRecord? preview =
         candidate == null && cv?.hasPdf == true ? cv!.asOwnerPreview() : null;
@@ -131,7 +145,7 @@ class _HostPageState extends State<HostPage> {
                                 children: <Widget>[
                                   Text(
                                     hasProfile
-                                        ? 'Host your PDF'
+                                        ? 'Host your ${kind.label}'
                                         : 'Claim your CVHere link',
                                     style: Theme.of(context)
                                         .textTheme
@@ -140,8 +154,11 @@ class _HostPageState extends State<HostPage> {
                                   const SizedBox(height: 8),
                                   Text(
                                     hasProfile
-                                        ? 'Validate, review and publish the exact résumé recruiters will see.'
-                                        : 'Your username becomes cvhere.me/u/username.',
+                                        ? kind.isTemporary
+                                            ? 'Publish a job-specific résumé for 30 days. You can unpublish it sooner.'
+                                            : 'Publish your long-term CV until you choose to unpublish it.'
+                                        : 'Your username becomes '
+                                            'cvhere.me/${kind.routeSegment}/username.',
                                   ),
                                 ],
                               ),
@@ -171,36 +188,55 @@ class _HostPageState extends State<HostPage> {
                   SliverToBoxAdapter(
                     child: PageWidth(
                       padding: const EdgeInsets.fromLTRB(24, 4, 24, 68),
-                      child: LayoutBuilder(
-                        builder: (
-                          BuildContext context,
-                          BoxConstraints constraints,
-                        ) {
-                          final bool narrow = constraints.maxWidth < 850;
-                          final Widget controls =
-                              _buildUploadControls(controller, cv!);
-                          final Widget document = _buildDocumentArea(
-                            controller,
-                            candidate,
-                            preview,
-                          );
-                          return narrow
-                              ? Column(
-                                  children: <Widget>[
-                                    controls,
-                                    const SizedBox(height: 24),
-                                    document,
-                                  ],
-                                )
-                              : Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: <Widget>[
-                                    SizedBox(width: 390, child: controls),
-                                    const SizedBox(width: 28),
-                                    Expanded(child: document),
-                                  ],
-                                );
-                        },
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          _DocumentKindSelector(
+                            selected: kind,
+                            onChanged: (HostedDocumentKind value) {
+                              setState(
+                                () => _ownerConfirmedUncertain = false,
+                              );
+                              controller.selectDocumentKind(value);
+                            },
+                          ),
+                          const SizedBox(height: 22),
+                          LayoutBuilder(
+                            builder: (
+                              BuildContext context,
+                              BoxConstraints constraints,
+                            ) {
+                              final bool narrow = constraints.maxWidth < 850;
+                              final Widget controls =
+                                  _buildUploadControls(controller, cv!);
+                              final Widget document = _buildDocumentArea(
+                                controller,
+                                candidate,
+                                preview,
+                              );
+                              return narrow
+                                  ? Column(
+                                      children: <Widget>[
+                                        controls,
+                                        const SizedBox(height: 24),
+                                        document,
+                                      ],
+                                    )
+                                  : Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: <Widget>[
+                                        SizedBox(
+                                          width: 390,
+                                          child: controls,
+                                        ),
+                                        const SizedBox(width: 28),
+                                        Expanded(child: document),
+                                      ],
+                                    );
+                            },
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -254,7 +290,8 @@ class _HostPageState extends State<HostPage> {
             onSubmitted: (_) => _claim(controller),
             decoration: InputDecoration(
               labelText: 'Unique username',
-              prefixText: 'cvhere.me/u/',
+              prefixText:
+                  'cvhere.me/${controller.selectedDocumentKind.routeSegment}/',
               suffixIcon: _checkingUsername
                   ? const Padding(
                       padding: EdgeInsets.all(14),
@@ -333,6 +370,7 @@ class _HostPageState extends State<HostPage> {
   ) {
     final PdfScanResult? result = controller.scanResult;
     final bool hasSavedPdf = cv.originalFilename.isNotEmpty;
+    final HostedDocumentKind kind = cv.documentKind;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -355,10 +393,11 @@ class _HostPageState extends State<HostPage> {
                 ),
               ),
               const SizedBox(height: 8),
-              const Text(
-                key: Key('authenticated-upload-limits'),
-                'PDF only · 5 MB maximum · 10 pages · no password protection',
-                style: TextStyle(
+              Text(
+                key: const Key('authenticated-upload-limits'),
+                'PDF only · ${kind.maximumPdfBytes ~/ (1024 * 1024)} MB '
+                'maximum · 10 pages · no password protection',
+                style: const TextStyle(
                   color: AppColors.slate,
                   fontSize: 12,
                 ),
@@ -505,16 +544,36 @@ class _HostPageState extends State<HostPage> {
                 const SizedBox(height: 10),
                 Text(
                   cv.isPublished
-                      ? 'Live at cvhere.me/u/${cv.username}'
+                      ? 'Live at cvhere.me/${kind.routeSegment}/${cv.username}'
                       : 'Private. Recruiters cannot resolve this link yet.',
                 ),
+                if (cv.isPublished &&
+                    kind.isTemporary &&
+                    cv.expiresAt != null) ...<Widget>[
+                  const SizedBox(height: 6),
+                  Text(
+                    'Temporary link expires ${_date(cv.expiresAt!)}.',
+                    key: const Key('resume-expiry'),
+                    style: const TextStyle(
+                      color: AppColors.slate,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 FilledButton.icon(
-                  key: Key(cv.isPublished ? 'unpublish-cv' : 'publish-cv'),
+                  key: Key(
+                    cv.isPublished
+                        ? 'unpublish-${kind.storageValue}'
+                        : 'publish-${kind.storageValue}',
+                  ),
                   onPressed: controller.busy
                       ? null
                       : () async {
-                          await controller.setPublished(!cv.isPublished);
+                          await controller.setPublished(
+                            !cv.isPublished,
+                            documentKind: kind,
+                          );
                         },
                   style: cv.isPublished
                       ? FilledButton.styleFrom(
@@ -526,7 +585,9 @@ class _HostPageState extends State<HostPage> {
                         ? Icons.visibility_off_outlined
                         : Icons.public,
                   ),
-                  label: Text(cv.isPublished ? 'Unpublish' : 'Publish CV'),
+                  label: Text(
+                    cv.isPublished ? 'Unpublish' : 'Publish ${kind.label}',
+                  ),
                 ),
                 const SizedBox(height: 10),
                 OutlinedButton(
@@ -671,27 +732,51 @@ class _HostPageState extends State<HostPage> {
         fileName: file.name,
         bytes: bytes,
       ),
+      documentKind: CvHereScope.controllerOf(context).selectedDocumentKind,
     );
   }
 
   Future<void> _uploadPrivatePdf() async {
     final controller = CvHereScope.controllerOf(context);
-    final HostedCvRecord cv = controller.ownerCv!;
+    final HostedCvRecord cv = controller.ownerProfile!;
+    final HostedDocumentKind kind = controller.selectedDocumentKind;
     await controller.uploadValidatedPdf(
       username: cv.username,
       displayName: cv.displayName,
       professionalTitle: cv.professionalTitle,
       ownerConfirmedUncertain: _ownerConfirmedUncertain,
+      documentKind: kind,
     );
   }
 
   Future<void> _requestManualReview() async {
     final controller = CvHereScope.controllerOf(context);
-    final HostedCvRecord cv = controller.ownerCv!;
+    final HostedCvRecord cv = controller.ownerProfile!;
+    final HostedDocumentKind kind = controller.selectedDocumentKind;
     await controller.requestManualReview(
       username: cv.username,
       displayName: cv.displayName,
       professionalTitle: cv.professionalTitle,
+      documentKind: kind,
+    );
+  }
+
+  HostedCvRecord _emptySlot(
+    HostedCvRecord profile,
+    HostedDocumentKind kind,
+  ) {
+    return HostedCvRecord(
+      ownerId: profile.ownerId,
+      username: profile.username,
+      displayName: profile.displayName,
+      professionalTitle: profile.professionalTitle,
+      originalFilename: '',
+      fileSize: 0,
+      pageCount: 0,
+      scanStatus: 'not_scanned',
+      isPublished: false,
+      updatedAt: profile.updatedAt,
+      documentKind: kind,
     );
   }
 
@@ -700,6 +785,49 @@ class _HostPageState extends State<HostPage> {
     return mb >= 1
         ? '${mb.toStringAsFixed(2)} MB'
         : '${(bytes / 1024).toStringAsFixed(0)} KB';
+  }
+
+  static String _date(DateTime value) {
+    final DateTime local = value.toLocal();
+    final String month = local.month.toString().padLeft(2, '0');
+    final String day = local.day.toString().padLeft(2, '0');
+    return '${local.year}-$month-$day';
+  }
+}
+
+class _DocumentKindSelector extends StatelessWidget {
+  const _DocumentKindSelector({
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final HostedDocumentKind selected;
+  final ValueChanged<HostedDocumentKind> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Choose the document slot to manage',
+      child: SegmentedButton<HostedDocumentKind>(
+        key: const Key('host-document-kind'),
+        segments: const <ButtonSegment<HostedDocumentKind>>[
+          ButtonSegment<HostedDocumentKind>(
+            value: HostedDocumentKind.cv,
+            icon: Icon(Icons.description_outlined),
+            label: Text('CV · 10 MB'),
+          ),
+          ButtonSegment<HostedDocumentKind>(
+            value: HostedDocumentKind.resume,
+            icon: Icon(Icons.schedule_outlined),
+            label: Text('Résumé · 5 MB · 30 days'),
+          ),
+        ],
+        selected: <HostedDocumentKind>{selected},
+        onSelectionChanged: (Set<HostedDocumentKind> values) {
+          if (values.isNotEmpty) onChanged(values.first);
+        },
+      ),
+    );
   }
 }
 

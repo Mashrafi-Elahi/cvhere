@@ -23,9 +23,12 @@ The migrations create:
   `cv_view_events`, and `cv_view_daily_aggregates`;
 - private one-inviter-per-account referral records plus an owner-only verified
   referral-count function;
-- the private `cv-pdfs` bucket with a 5 MB PDF limit;
-- immutable `{auth.uid()}/versions/{random-uuid}.pdf` objects with owner read
-  access limited to the version selected by current metadata;
+- the private `cv-pdfs` bucket with a 10 MB hard limit and stricter Edge limits
+  of 10 MB for CVs and 5 MB for résumés;
+- one CV slot plus one temporary 30-day résumé slot per account;
+- immutable
+  `{auth.uid()}/{cv|resume}/versions/{random-uuid}.pdf` objects with owner read
+  access limited to the versions selected by current metadata;
 - case-insensitive, normalized username uniqueness and reserved-name checks;
 - RLS and service-only upload/finalization RPCs;
 - durable account-deletion requests; and
@@ -89,34 +92,40 @@ bearer session; the public endpoints do not.
 
 ## Contracts
 
-`GET /functions/v1/public-cv?username=ayesha-rahman` resolves an active,
-published CV and returns public metadata plus a controlled PDF-delivery URL.
-That URL re-checks publication on every request before proxying bytes from the
+`GET /functions/v1/public-cv?username=ayesha-rahman&kind=cv` resolves an active,
+published document and returns public metadata plus a controlled PDF-delivery
+URL.
+Use `kind=resume` for the temporary résumé. That URL re-checks document kind,
+publication, and résumé expiry on every request before proxying bytes from the
 private bucket. Append `download=1` for a safe download filename. It never
 returns the database owner ID, storage path, bucket credential, or service
 credential.
 
-`POST /functions/v1/upload-cv?filename=resume.pdf` accepts an authenticated raw
-`application/pdf` body. It enforces the 5 MB cap while reading, checks the
-extension and `%PDF-` signature, rejects encrypted/malformed files, parses a
+`POST /functions/v1/upload-cv?filename=document.pdf&kind=cv` accepts an
+authenticated raw `application/pdf` body. Use `kind=resume` for the résumé
+slot. It enforces the selected slot's limit while reading, checks the extension
+and `%PDF-` signature, rejects encrypted/malformed files, parses a
 server-derived 1–10 page count, and verifies a positive first-page size. It
 stores an immutable private version and calls a service-only transaction to
-switch the database pointer and force the CV unpublished. Only after that
-commit does it remove the previous version. A failed pre-commit upload leaves
-the previous CV untouched. Because version 1.1 has no server-side text
-classifier, a normal accepted upload is stored conservatively as `uncertain`;
-manual-review submissions use `manual_review_requested`.
+switch only that slot's database pointer and force it unpublished. Only after
+that commit does it remove the previous version for the same slot. A failed
+pre-commit upload leaves both live documents untouched. Because version 1.1 has
+no server-side text classifier, a normal accepted upload is stored
+conservatively as `uncertain`; manual-review submissions use
+`manual_review_requested`.
 
-`POST /functions/v1/delete-cv` also requires an authenticated session. It
-unpublishes first, removes the selected private object, then deletes metadata
-only if it still points to that same object. Retrying is safe, and a concurrent
-replacement cannot make the delete remove the newer pointer accidentally.
+`POST /functions/v1/delete-cv?kind=cv` also requires an authenticated session;
+use `kind=resume` for the temporary slot. It unpublishes first, removes the
+selected private object, then deletes metadata only if it still points to that
+same object. Retrying is safe, and a concurrent replacement cannot make the
+delete remove the newer pointer accidentally.
 
 `POST /functions/v1/submit-report` accepts:
 
 ```json
 {
   "username": "ayesha-rahman",
+  "kind": "cv",
   "reason": "not_a_cv",
   "details": "Optional detail",
   "anonymousVisitorId": "browser-generated-url-safe-id"
@@ -133,6 +142,7 @@ signals and never stores a raw IP address.
 ```json
 {
   "username": "ayesha-rahman",
+  "kind": "cv",
   "anonymousVisitorId": "at-least-16-url-safe-characters",
   "source": "linkedin",
   "referrer": "https://www.linkedin.com/",
@@ -161,9 +171,11 @@ Raw visitor hashes are not queryable from Flutter. Migration
 Daily unique counts older than retention are approximate when summed across
 days.
 
-Use `set_cv_publication(p_published_cv_id, p_is_published)` for atomic
-publish/unpublish transitions. It maintains `published_at` and refuses to
-publish inactive accounts or blocked scan decisions.
+Use `set_document_publication(p_published_cv_id, p_is_published)` for atomic
+publish/unpublish transitions. The selected row carries its document kind. The
+function maintains `published_at`, assigns a bounded 30-day expiry to a
+published résumé, and refuses to publish inactive accounts or blocked scan
+decisions.
 
 Authenticated clients check a candidate with
 `is_username_available(p_username)`. It returns `false` for malformed or

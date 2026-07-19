@@ -1,24 +1,28 @@
 # CVHere
 
-> CVHere hosts an existing résumé PDF behind one clean public link.
+> CVHere hosts one CV and one temporary résumé behind clean public links.
 
 ## Canonical pages
 
 - Product: https://cvhere.me/
-- Founder blog: https://cvhere.me/blog
+- Blog: https://cvhere.me/blog
 - Recruiter-view demo: https://cvhere.me/u/demo
-- Source code: https://github.com/Mashrafi-Elahi/cvhere
+- Owner Insights demo: https://cvhere.me/demo/insights
 
 ## Version 1.1
 
-- A job seeker signs in, claims a unique username, uploads one résumé PDF,
-  validates and previews the exact file, then explicitly publishes it.
-- The guaranteed public address format is https://cvhere.me/u/username.
+- A job seeker signs in, claims one unique username, and may upload one CV
+  (10 MB) plus one temporary 30-day résumé (5 MB).
+- The owner validates and previews each exact PDF before explicit publication.
+- Guaranteed links are https://cvhere.me/u/username for the CV and
+  https://cvhere.me/r/username for the temporary résumé.
 - Recruiters can view, download, print, copy, and share the published PDF
   without owner controls.
 - Owners can replace, unpublish, or delete their PDF.
 - Owner-only CV View Insights summarizes anonymous view activity, approximate
   countries, sources, devices, and job-specific tracked-link performance.
+- New accounts include one month of CV View Insights. Referral access rewards
+  begin at five verified referrals.
 - CVHere does not claim to identify an anonymous visitor by name and does not
   store raw IP addresses for view analytics.
 

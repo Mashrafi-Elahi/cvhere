@@ -11,6 +11,7 @@ import {
   hashSalt,
   isKnownBot,
   networkHint,
+  safeDocumentKind,
   safeTrackingCode,
   safeUsername,
   sha256Hex,
@@ -33,11 +34,13 @@ Deno.serve(async (request) => {
   try {
     const body = await readSmallJson(request);
     const username = safeUsername(body.username);
+    const documentKind = safeDocumentKind(body.kind);
     const anonymousId = typeof body.anonymousVisitorId === "string"
       ? body.anonymousVisitorId.trim()
       : "";
     if (
       !username
+      || !documentKind
       || !/^[A-Za-z0-9_-]{16,128}$/.test(anonymousId)
     ) {
       return publicError(request, "invalid_view_event", 400);
@@ -46,7 +49,7 @@ Deno.serve(async (request) => {
     const salt = hashSalt();
     const visitorHash = await sha256Hex(`${salt}|visitor|${anonymousId}`);
     const rateHash = await sha256Hex(
-      `${salt}|view-rate|${networkHint(request)}|${username}`,
+      `${salt}|view-rate|${networkHint(request)}|${documentKind}|${username}`,
     );
     const client = serviceClient();
 
@@ -79,6 +82,7 @@ Deno.serve(async (request) => {
       "record_public_cv_view_internal",
       {
         p_username: username,
+        p_document_kind: documentKind,
         p_country_code: trustedCountryCode(request),
         p_source: source,
         p_device_category: deviceCategory(request),

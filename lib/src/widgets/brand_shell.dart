@@ -2,13 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../app_theme.dart';
-import '../hosting/link_actions.dart';
 import 'cvhere_scope.dart';
-
-const String cvHereRepositoryUrl = 'https://github.com/Mashrafi-Elahi/cvhere';
-const String cvHereDeveloperUrl = 'https://github.com/Mashrafi-Elahi';
-const String cvHereIssuesUrl =
-    'https://github.com/Mashrafi-Elahi/cvhere/issues';
 
 enum _HeaderDestination {
   howItWorks,
@@ -109,7 +103,7 @@ class BrandHeader extends StatelessWidget {
                     TextButton(
                       key: const Key('header-view-demo'),
                       onPressed: () => context.go('/u/demo'),
-                      child: const Text('View demo'),
+                      child: const Text('Live demo'),
                     ),
                     const SizedBox(width: 10),
                   ],
@@ -144,7 +138,7 @@ class BrandHeader extends StatelessWidget {
                           const PopupMenuItem<_HeaderDestination>(
                             key: Key('header-menu-view-demo'),
                             value: _HeaderDestination.demo,
-                            child: Text('View demo'),
+                            child: Text('Live demo'),
                           ),
                         if (showAccountActions && !inlineAccount)
                           PopupMenuItem<_HeaderDestination>(
@@ -223,7 +217,7 @@ class DarkFooter extends StatelessWidget {
               onPressed: onHowItWorks ?? () => context.go('/'),
             ),
             _FooterLink(
-              label: 'View demo',
+              label: 'Live demo',
               onPressed: () => context.go('/u/demo'),
             ),
             _FooterLink(
@@ -237,31 +231,12 @@ class DarkFooter extends StatelessWidget {
           children: <Widget>[
             _FooterLink(
               key: const Key('footer-blog'),
-              label: 'Founder blog',
+              label: 'CVHere blog',
               onPressed: () => context.go('/blog'),
             ),
             _FooterLink(
               label: 'Privacy & settings',
               onPressed: () => context.go('/settings'),
-            ),
-          ],
-        ),
-        _FooterColumn(
-          title: 'Contribute',
-          children: <Widget>[
-            _FooterLink(
-              key: const Key('footer-contribute'),
-              label: 'Contribute on GitHub',
-              onPressed: () => LinkActions.open(Uri.parse(cvHereRepositoryUrl)),
-            ),
-            _FooterLink(
-              label: 'Report an issue',
-              onPressed: () => LinkActions.open(Uri.parse(cvHereIssuesUrl)),
-            ),
-            _FooterLink(
-              key: const Key('footer-talk-to-developer'),
-              label: 'Talk to the developer',
-              onPressed: () => LinkActions.open(Uri.parse(cvHereDeveloperUrl)),
             ),
           ],
         ),
@@ -306,34 +281,13 @@ class DarkFooter extends StatelessWidget {
                 const SizedBox(height: 42),
                 const Divider(color: Color(0xFF344054)),
                 const SizedBox(height: 18),
-                const Wrap(
-                  spacing: 28,
-                  runSpacing: 9,
-                  children: <Widget>[
-                    Text(
-                      '© 2026 CVHere · Version 1.1',
-                      style: TextStyle(
-                        color: Color(0xFF98A2B3),
-                        fontSize: 12,
-                      ),
-                    ),
-                    Text(
-                      'Built by Mashrafi Elahi',
-                      key: Key('footer-founder-credit'),
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(
-                      'Private by default. Public when you choose.',
-                      style: TextStyle(
-                        color: Color(0xFF98A2B3),
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
+                const Text(
+                  '© 2026 CVHere · Version 1.1 · '
+                  'Private by default. Public when you choose.',
+                  style: TextStyle(
+                    color: Color(0xFF98A2B3),
+                    fontSize: 12,
+                  ),
                 ),
               ],
             ),

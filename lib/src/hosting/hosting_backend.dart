@@ -38,7 +38,7 @@ abstract interface class HostingBackend {
     String? professionalTitle,
   });
 
-  Future<HostedCvRecord?> loadOwnerCv();
+  Future<HostedCvRecord?> loadOwnerDocument(HostedDocumentKind kind);
 
   Future<void> registerReferral(String referrer);
 
@@ -46,6 +46,7 @@ abstract interface class HostingBackend {
 
   Future<HostedCvRecord> savePdf(
     ValidatedPdfUpload upload, {
+    required HostedDocumentKind documentKind,
     required String username,
     required String displayName,
     String? professionalTitle,
@@ -53,22 +54,28 @@ abstract interface class HostingBackend {
 
   Future<HostedCvRecord> requestManualReview(
     ValidatedPdfUpload upload, {
+    required HostedDocumentKind documentKind,
     required String username,
     required String displayName,
     String? professionalTitle,
   });
 
-  Future<HostedCvRecord> setPublished(bool isPublished);
+  Future<HostedCvRecord> setPublished(
+    bool isPublished, {
+    required HostedDocumentKind documentKind,
+  });
 
-  Future<void> deletePdf();
+  Future<void> deletePdf(HostedDocumentKind documentKind);
 
   Future<PublicCvRecord> resolvePublicCv(
     String username, {
+    required HostedDocumentKind documentKind,
     bool download = false,
   });
 
   Future<void> submitReport({
     required String username,
+    required HostedDocumentKind documentKind,
     required String reason,
     String? details,
   });

@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:resume_me/src/config/app_config.dart';
 import 'package:resume_me/src/hosting/cvhere_controller.dart';
+import 'package:resume_me/src/hosting/host_models.dart';
 import 'package:resume_me/src/hosting/hosting_backend.dart';
 import 'package:resume_me/src/hosting/local_hosting_backend.dart';
 import 'package:resume_me/src/hosting/unconfigured_hosting_backend.dart';
@@ -12,6 +13,7 @@ import 'package:resume_me/src/resume_me_app.dart';
 import 'package:resume_me/src/screens/auth_page.dart';
 import 'package:resume_me/src/screens/blog_page.dart';
 import 'package:resume_me/src/screens/host_page.dart';
+import 'package:resume_me/src/screens/insights_demo_page.dart';
 import 'package:resume_me/src/screens/landing_page.dart';
 import 'package:resume_me/src/screens/not_found_page.dart';
 import 'package:resume_me/src/screens/public_cv_page.dart';
@@ -19,7 +21,7 @@ import 'package:resume_me/src/screens/report_page.dart';
 import 'package:resume_me/src/services/pdf_scanning/local_pdf_scanner.dart';
 import 'package:resume_me/src/services/pdf_scanning/pdf_scan_models.dart';
 import 'package:resume_me/src/widgets/blue_scan_overlay.dart';
-import 'package:resume_me/src/widgets/brand_shell.dart';
+import 'package:resume_me/src/widgets/pdf_document_surface.dart';
 
 void main() {
   testWidgets('landing Host my CV CTA opens the configured host route', (
@@ -45,7 +47,7 @@ void main() {
   });
 
   testWidgets(
-    'landing keeps limits private and presents insights and project links',
+    'landing keeps limits private and presents insights and rewards',
     (WidgetTester tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(1440, 900);
@@ -75,28 +77,26 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(
-        find.text('Invite friends. Unlock supporter badges.'),
+        find.text('Invite friends. Unlock view insights.'),
         findsOneWidget,
       );
-      expect(find.text('Founding Referrer'), findsOneWidget);
-      expect(find.text('Community Builder'), findsOneWidget);
-      expect(find.text('CVHere Champion'), findsOneWidget);
+      expect(find.text('6 months free'), findsOneWidget);
+      expect(find.text('1 year free'), findsOneWidget);
+      expect(find.text('3 years free'), findsOneWidget);
       expect(
-        find.textContaining('not cash, subscription credit'),
+        find.textContaining('100-user launch goal'),
         findsOneWidget,
       );
 
       await tester.scrollUntilVisible(
-        find.byKey(const Key('footer-contribute')),
+        find.byKey(const Key('footer-blog')),
         700,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('Contribute on GitHub'), findsOneWidget);
-      expect(find.text('Talk to the developer'), findsOneWidget);
-      expect(find.text('Built by Mashrafi Elahi'), findsOneWidget);
-      expect(find.text('Founder blog'), findsOneWidget);
+      expect(find.text('CVHere blog'), findsOneWidget);
+      expect(find.textContaining('Built by'), findsNothing);
+      expect(find.textContaining('GitHub'), findsNothing);
       expect(find.text('Open source'), findsNothing);
-      expect(cvHereDeveloperUrl, 'https://github.com/Mashrafi-Elahi');
       expect(tester.takeException(), isNull);
     },
   );
@@ -182,6 +182,13 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 540));
     expect(find.text('3 / 3'), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 4800));
+    await tester.pump(const Duration(milliseconds: 540));
+    expect(find.text('1 / 3'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 4800));
+    await tester.pump(const Duration(milliseconds: 540));
+    expect(find.text('2 / 3'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -262,7 +269,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('header Blog opens the founder article and its CTAs work', (
+  testWidgets('header Blog opens the developer note and its CTAs work', (
     WidgetTester tester,
   ) async {
     tester.view.devicePixelRatio = 1;
@@ -326,10 +333,22 @@ void main() {
       );
       expect(find.byType(PublicCvPage), findsOneWidget);
       expect(find.text('Ayesha Rahman'), findsOneWidget);
+      expect(
+        find.byKey(const Key('public-live-demo-badge')),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('No account or backend is required'),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('report-cv-flag')), findsOneWidget);
       expect(find.text('Report'), findsOneWidget);
       expect(find.byKey(const Key('public-download-pdf')), findsOneWidget);
       expect(find.byKey(const Key('public-share-link')), findsOneWidget);
+      expect(
+        find.byKey(const Key('public-demo-owner-insights')),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('profile-publish')), findsNothing);
       expect(find.byKey(const Key('replace-pdf')), findsNothing);
       expect(
@@ -339,8 +358,35 @@ void main() {
         ),
         findsNothing,
       );
+
+      await tester.tap(find.byKey(const Key('public-open-pdf')));
+      await _pumpNavigation(tester);
+      expect(find.text('Ayesha Rahman · CV'), findsOneWidget);
+      expect(find.byType(PdfDocumentSurface), findsNWidgets(2));
+      Navigator.of(
+        tester.element(find.byType(PdfDocumentSurface).last),
+      ).pop();
+      await _pumpNavigation(tester);
     },
   );
+
+  testWidgets('resume route is distinct from the permanent CV route', (
+    WidgetTester tester,
+  ) async {
+    final _TestApp app = await _pumpApp(
+      tester,
+      backend: LocalHostingBackend(persist: false),
+    );
+    addTearDown(app.controller.dispose);
+
+    _go(tester, '/r/not-published');
+    await _pumpUntil(
+      tester,
+      find.byKey(const Key('public-cv-missing')),
+    );
+    expect(find.text('Résumé not found'), findsOneWidget);
+    expect(find.textContaining('résumé'), findsWidgets);
+  });
 
   testWidgets('signup enforces known email providers and opens host flow', (
     WidgetTester tester,
@@ -358,6 +404,10 @@ void main() {
     _go(tester, '/signup');
     await _pumpNavigation(tester);
 
+    expect(
+      find.text('One month included when you create an account.'),
+      findsOneWidget,
+    );
     expect(find.byKey(const Key('auth-google')), findsOneWidget);
     expect(find.byKey(const Key('auth-linkedin')), findsOneWidget);
     await tester.enterText(
@@ -391,11 +441,55 @@ void main() {
     await tester.pump();
     expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
     await tester.tap(submit);
-    await tester.pump(const Duration(milliseconds: 350));
-    await _pumpNavigation(tester);
+    await _pumpUntil(tester, find.byType(HostPage));
 
     expect(app.controller.isAuthenticated, isTrue);
     expect(find.byType(HostPage), findsOneWidget);
+    _go(tester, '/host?type=resume');
+    await _pumpNavigation(tester);
+    expect(
+      find.textContaining('cvhere.me/r/username'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('guest demo switches between recruiter and owner insights views',
+      (
+    WidgetTester tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1024, 900);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final _TestApp app = await _pumpUnconfiguredApp(tester);
+    addTearDown(app.controller.dispose);
+    _go(tester, '/u/demo');
+    await _pumpUntil(
+      tester,
+      find.byKey(const Key('public-demo-owner-insights')),
+    );
+
+    await tester.tap(find.byKey(const Key('public-demo-owner-insights')));
+    await _pumpNavigation(tester);
+    expect(find.byType(InsightsDemoPage), findsOneWidget);
+    expect(find.text('OWNER VIEW · FICTIONAL DATA'), findsOneWidget);
+    expect(find.text('Last 7 days'), findsOneWidget);
+    expect(
+      find.byKey(const Key('insights-demo-tracked-link')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('30d'));
+    await tester.pump();
+    expect(find.text('Last 30 days'), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const Key('insights-demo-recruiter-view')),
+    );
+    await _pumpNavigation(tester);
+    expect(find.byType(PublicCvPage), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('referral survives switching between signup and login', (
@@ -537,7 +631,7 @@ void main() {
           .widget<Semantics>(find.byKey(const Key('referral-progress')))
           .properties
           .label,
-      contains('CVHere Champion'),
+      contains('2 to 6 months free'),
     );
     expect(find.byKey(const Key('share-referral-link')), findsOneWidget);
     expect(find.byKey(const Key('copy-referral-link')), findsOneWidget);
@@ -601,8 +695,13 @@ void main() {
       find.byKey(const Key('authenticated-upload-limits')),
       findsOneWidget,
     );
-    expect(find.textContaining('5 MB maximum'), findsOneWidget);
+    expect(find.textContaining('10 MB maximum'), findsOneWidget);
     expect(find.textContaining('10 pages'), findsOneWidget);
+
+    await tester.tap(find.text('Résumé · 5 MB · 30 days'));
+    await tester.pump();
+    expect(controller.selectedDocumentKind, HostedDocumentKind.resume);
+    expect(find.textContaining('5 MB maximum'), findsOneWidget);
   });
 
   testWidgets(
@@ -633,6 +732,7 @@ void main() {
     expect(find.text('Report received'), findsOneWidget);
     expect(find.text('Return to CV'), findsOneWidget);
     expect(backend.reason, 'malware_or_suspicious');
+    expect(backend.documentKind, HostedDocumentKind.cv);
     expect(
       backend.details,
       'The recruiter viewer showed unexpected content.',
@@ -705,7 +805,7 @@ void main() {
     });
 
     testWidgets(
-      'host, profile, public and report routes fit ${width.toInt()} CSS pixels',
+      'host, profile, demo and report routes fit ${width.toInt()} CSS pixels',
       (WidgetTester tester) async {
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = Size(width, 900);
@@ -736,6 +836,7 @@ void main() {
           '/blog',
           '/profile',
           '/u/demo',
+          '/demo/insights',
           '/report/demo',
         ]) {
           _go(tester, route);
@@ -849,15 +950,18 @@ class _ReportSpyBackend extends LocalHostingBackend {
 
   String? reason;
   String? details;
+  HostedDocumentKind? documentKind;
 
   @override
   Future<void> submitReport({
     required String username,
+    required HostedDocumentKind documentKind,
     required String reason,
     String? details,
   }) async {
     this.reason = reason;
     this.details = details;
+    this.documentKind = documentKind;
   }
 }
 

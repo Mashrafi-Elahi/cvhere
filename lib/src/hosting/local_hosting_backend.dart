@@ -17,13 +17,18 @@ class LocalHostingBackend implements HostingBackend {
   static const String _accountKey = 'cvhere.demo.account.v1';
   static const String _recordKey = 'cvhere.demo.record.v1';
   static const String _pdfKey = 'cvhere.demo.pdf.v1';
+  static String _documentRecordKey(HostedDocumentKind kind) =>
+      'cvhere.demo.document.${kind.storageValue}.v2';
+  static String _documentPdfKey(HostedDocumentKind kind) =>
+      'cvhere.demo.pdf.${kind.storageValue}.v2';
 
   final bool persist;
   final StreamController<AccountIdentity?> _authController =
       StreamController<AccountIdentity?>.broadcast();
 
   AccountIdentity? _account;
-  HostedCvRecord? _record;
+  final Map<HostedDocumentKind, HostedCvRecord> _records =
+      <HostedDocumentKind, HostedCvRecord>{};
   final List<TrackingLinkRecord> _trackingLinks = <TrackingLinkRecord>[];
   bool _initialized = false;
 
@@ -44,20 +49,36 @@ class LocalHostingBackend implements HostingBackend {
 
     final SharedPreferences preferences = await SharedPreferences.getInstance();
     final String? accountJson = preferences.getString(_accountKey);
-    final String? recordJson = preferences.getString(_recordKey);
-    final String? pdf = preferences.getString(_pdfKey);
     if (accountJson != null) {
       _account = AccountIdentity.fromJson(
         jsonDecode(accountJson) as Map<String, dynamic>,
       );
     }
-    if (recordJson != null) {
+    for (final HostedDocumentKind kind in HostedDocumentKind.values) {
+      final String? recordJson =
+          preferences.getString(_documentRecordKey(kind));
+      final String? pdf = preferences.getString(_documentPdfKey(kind));
+      if (recordJson == null) continue;
       final HostedCvRecord decoded = HostedCvRecord.fromJson(
         jsonDecode(recordJson) as Map<String, dynamic>,
       );
-      _record = decoded.copyWith(
+      _records[kind] = decoded.copyWith(
+        documentKind: kind,
         localBytes: pdf == null ? null : base64Decode(pdf),
       );
+    }
+    if (!_records.containsKey(HostedDocumentKind.cv)) {
+      final String? legacyRecordJson = preferences.getString(_recordKey);
+      final String? legacyPdf = preferences.getString(_pdfKey);
+      if (legacyRecordJson != null) {
+        final HostedCvRecord decoded = HostedCvRecord.fromJson(
+          jsonDecode(legacyRecordJson) as Map<String, dynamic>,
+        );
+        _records[HostedDocumentKind.cv] = decoded.copyWith(
+          documentKind: HostedDocumentKind.cv,
+          localBytes: legacyPdf == null ? null : base64Decode(legacyPdf),
+        );
+      }
     }
   }
 
@@ -154,13 +175,17 @@ class LocalHostingBackend implements HostingBackend {
   @override
   Future<void> requestAccountDeletion() async {
     _account = null;
-    _record = null;
+    _records.clear();
     if (persist) {
       final SharedPreferences preferences =
           await SharedPreferences.getInstance();
       await preferences.remove(_accountKey);
       await preferences.remove(_recordKey);
       await preferences.remove(_pdfKey);
+      for (final HostedDocumentKind kind in HostedDocumentKind.values) {
+        await preferences.remove(_documentRecordKey(kind));
+        await preferences.remove(_documentPdfKey(kind));
+      }
     }
     _authController.add(null);
   }
@@ -170,7 +195,10 @@ class LocalHostingBackend implements HostingBackend {
     await _latency(short: true);
     final String normalized = username.toLowerCase();
     if (normalized == 'demo') return false;
-    return _record == null || _record!.username == normalized;
+    return _records.isEmpty ||
+        _records.values.every(
+          (HostedCvRecord record) => record.username == normalized,
+        );
   }
 
   @override
@@ -188,40 +216,58 @@ class LocalHostingBackend implements HostingBackend {
         code: 'username_taken',
       );
     }
-    _record = HostedCvRecord(
+    final HostedCvRecord? profile =
+        _records[HostedDocumentKind.cv] ?? _records[HostedDocumentKind.resume];
+    final HostedCvRecord cvRecord = HostedCvRecord(
       ownerId: account.id,
       username: normalized,
       displayName: displayName.trim(),
       professionalTitle: professionalTitle?.trim(),
-      originalFilename: _record?.originalFilename ?? '',
-      fileSize: _record?.fileSize ?? 0,
-      pageCount: _record?.pageCount ?? 0,
-      scanStatus: _record?.scanStatus ?? 'not_scanned',
-      isPublished: _record?.isPublished ?? false,
+      originalFilename: _records[HostedDocumentKind.cv]?.originalFilename ?? '',
+      fileSize: _records[HostedDocumentKind.cv]?.fileSize ?? 0,
+      pageCount: _records[HostedDocumentKind.cv]?.pageCount ?? 0,
+      scanStatus: _records[HostedDocumentKind.cv]?.scanStatus ?? 'not_scanned',
+      isPublished: _records[HostedDocumentKind.cv]?.isPublished ?? false,
       updatedAt: DateTime.now(),
-      localBytes: _record?.localBytes,
+      documentKind: HostedDocumentKind.cv,
+      localBytes: _records[HostedDocumentKind.cv]?.localBytes,
+      publishedCvId: _records[HostedDocumentKind.cv]?.publishedCvId,
+      expiresAt: _records[HostedDocumentKind.cv]?.expiresAt,
     );
+    _records[HostedDocumentKind.cv] = cvRecord;
+    if (_records[HostedDocumentKind.resume] case final HostedCvRecord resume) {
+      _records[HostedDocumentKind.resume] = resume.copyWith(
+        username: normalized,
+        displayName: displayName.trim(),
+        professionalTitle:
+            professionalTitle?.trim() ?? profile?.professionalTitle,
+        updatedAt: DateTime.now(),
+      );
+    }
     await _save();
-    return _record!;
+    return cvRecord;
   }
 
   @override
-  Future<HostedCvRecord?> loadOwnerCv() async {
+  Future<HostedCvRecord?> loadOwnerDocument(
+    HostedDocumentKind kind,
+  ) async {
     _requireAccount();
     await _latency(short: true);
-    return _record;
+    return _records[kind];
   }
 
   @override
   Future<HostedCvRecord> savePdf(
     ValidatedPdfUpload upload, {
+    required HostedDocumentKind documentKind,
     required String username,
     required String displayName,
     String? professionalTitle,
   }) async {
     final AccountIdentity account = _requireAccount();
     await _latency();
-    _record = HostedCvRecord(
+    final HostedCvRecord record = HostedCvRecord(
       ownerId: account.id,
       username: username.toLowerCase(),
       displayName: displayName.trim(),
@@ -232,39 +278,47 @@ class LocalHostingBackend implements HostingBackend {
       scanStatus: upload.decision.storageValue,
       isPublished: false,
       updatedAt: DateTime.now(),
+      documentKind: documentKind,
       localBytes: Uint8List.fromList(upload.bytes),
-      publishedCvId: 'demo-${account.id}',
+      publishedCvId: 'demo-${account.id}-${documentKind.storageValue}',
     );
+    _records[documentKind] = record;
     await _save();
-    return _record!;
+    return record;
   }
 
   @override
   Future<HostedCvRecord> requestManualReview(
     ValidatedPdfUpload upload, {
+    required HostedDocumentKind documentKind,
     required String username,
     required String displayName,
     String? professionalTitle,
   }) async {
     await savePdf(
       upload,
+      documentKind: documentKind,
       username: username,
       displayName: displayName,
       professionalTitle: professionalTitle,
     );
-    _record = _record!.copyWith(
+    final HostedCvRecord record = _records[documentKind]!.copyWith(
       scanStatus: 'manual_review_requested',
       isPublished: false,
       updatedAt: DateTime.now(),
     );
+    _records[documentKind] = record;
     await _save();
-    return _record!;
+    return record;
   }
 
   @override
-  Future<HostedCvRecord> setPublished(bool isPublished) async {
+  Future<HostedCvRecord> setPublished(
+    bool isPublished, {
+    required HostedDocumentKind documentKind,
+  }) async {
     _requireAccount();
-    final HostedCvRecord record = _requireRecord();
+    final HostedCvRecord record = _requireRecord(documentKind);
     if (isPublished && record.localBytes == null) {
       throw const HostingException('Upload a validated PDF first.');
     }
@@ -276,19 +330,26 @@ class LocalHostingBackend implements HostingBackend {
       );
     }
     await _latency();
-    _record = record.copyWith(
+    final HostedCvRecord updated = record.copyWith(
       isPublished: isPublished,
       updatedAt: DateTime.now(),
+      expiresAt: isPublished && documentKind.isTemporary
+          ? DateTime.now().toUtc().add(
+                documentKind.publicationLifetime!,
+              )
+          : null,
+      clearExpiresAt: !isPublished || !documentKind.isTemporary,
     );
+    _records[documentKind] = updated;
     await _save();
-    return _record!;
+    return updated;
   }
 
   @override
-  Future<void> deletePdf() async {
+  Future<void> deletePdf(HostedDocumentKind documentKind) async {
     _requireAccount();
-    final HostedCvRecord record = _requireRecord();
-    _record = record.copyWith(
+    final HostedCvRecord record = _requireRecord(documentKind);
+    _records[documentKind] = record.copyWith(
       originalFilename: '',
       fileSize: 0,
       pageCount: 0,
@@ -296,6 +357,7 @@ class LocalHostingBackend implements HostingBackend {
       isPublished: false,
       updatedAt: DateTime.now(),
       clearLocalBytes: true,
+      clearExpiresAt: true,
     );
     await _save();
   }
@@ -303,10 +365,11 @@ class LocalHostingBackend implements HostingBackend {
   @override
   Future<PublicCvRecord> resolvePublicCv(
     String username, {
+    required HostedDocumentKind documentKind,
     bool download = false,
   }) async {
     final String normalized = username.toLowerCase();
-    if (normalized == 'demo') {
+    if (normalized == 'demo' && documentKind == HostedDocumentKind.cv) {
       final ByteData data =
           await rootBundle.load('assets/demo/cvhere-demo-resume.pdf');
       return PublicCvRecord(
@@ -317,43 +380,55 @@ class LocalHostingBackend implements HostingBackend {
         updatedAt: DateTime(2026, 7, 19),
         pdfBytes: data.buffer.asUint8List(),
         publishedCvId: 'demo-cv',
+        documentKind: HostedDocumentKind.cv,
       );
     }
-    if (_record == null || _record!.username != normalized) {
+    final HostedCvRecord? record = _records[documentKind];
+    if (record == null || record.username != normalized) {
       return PublicCvRecord(
         availability: PublicCvAvailability.missing,
         username: normalized,
-        message: 'No CVHere profile uses this link.',
+        documentKind: documentKind,
+        message: 'No published ${documentKind.lowercaseLabel} uses this link.',
       );
     }
-    if (!_record!.isPublished) {
+    if (!record.isPublished || record.isExpired) {
       return PublicCvRecord(
         availability: PublicCvAvailability.unpublished,
         username: normalized,
-        message: 'This CV is not currently published.',
+        documentKind: documentKind,
+        message: documentKind.isTemporary && record.isExpired
+            ? 'This temporary résumé link has expired.'
+            : 'This ${documentKind.lowercaseLabel} is not currently published.',
       );
     }
     return PublicCvRecord(
       availability: PublicCvAvailability.available,
       username: normalized,
-      displayName: _record!.displayName,
-      professionalTitle: _record!.professionalTitle,
-      updatedAt: _record!.updatedAt,
-      pdfBytes: _record!.localBytes,
-      publishedCvId: 'demo-${_record!.ownerId}',
+      displayName: record.displayName,
+      professionalTitle: record.professionalTitle,
+      updatedAt: record.updatedAt,
+      pdfBytes: record.localBytes,
+      publishedCvId: 'demo-${record.ownerId}-${documentKind.storageValue}',
+      documentKind: documentKind,
+      expiresAt: record.expiresAt,
     );
   }
 
   @override
   Future<void> submitReport({
     required String username,
+    required HostedDocumentKind documentKind,
     required String reason,
     String? details,
   }) async {
     await _latency();
+    final HostedCvRecord? record = _records[documentKind];
     if (username.toLowerCase() != 'demo' &&
-        (_record == null || _record!.username != username.toLowerCase())) {
-      throw const HostingException('That published CV could not be found.');
+        (record == null || record.username != username.toLowerCase())) {
+      throw HostingException(
+        'That published ${documentKind.label} could not be found.',
+      );
     }
   }
 
@@ -447,11 +522,11 @@ class LocalHostingBackend implements HostingBackend {
     return account;
   }
 
-  HostedCvRecord _requireRecord() {
-    final HostedCvRecord? record = _record;
+  HostedCvRecord _requireRecord(HostedDocumentKind kind) {
+    final HostedCvRecord? record = _records[kind];
     if (record == null) {
-      throw const HostingException(
-        'Claim your public link first.',
+      throw HostingException(
+        'Upload a ${kind.label} first.',
         code: 'profile_required',
       );
     }
@@ -469,15 +544,21 @@ class LocalHostingBackend implements HostingBackend {
           jsonEncode(_account!.toJson()),
         );
       }
-      if (_record != null) {
+      for (final MapEntry<HostedDocumentKind, HostedCvRecord> entry
+          in _records.entries) {
+        final HostedDocumentKind kind = entry.key;
+        final HostedCvRecord record = entry.value;
         await preferences.setString(
-          _recordKey,
-          jsonEncode(_record!.toJson()),
+          _documentRecordKey(kind),
+          jsonEncode(record.toJson()),
         );
-        if (_record!.localBytes case final Uint8List bytes) {
-          await preferences.setString(_pdfKey, base64Encode(bytes));
+        if (record.localBytes case final Uint8List bytes) {
+          await preferences.setString(
+            _documentPdfKey(kind),
+            base64Encode(bytes),
+          );
         } else {
-          await preferences.remove(_pdfKey);
+          await preferences.remove(_documentPdfKey(kind));
         }
       }
     } catch (_) {
@@ -487,6 +568,7 @@ class LocalHostingBackend implements HostingBackend {
   }
 
   Future<void> _latency({bool short = false}) {
+    if (!persist) return Future<void>.value();
     return Future<void>.delayed(
       Duration(milliseconds: short ? 90 : 220),
     );

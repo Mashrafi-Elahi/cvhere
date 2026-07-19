@@ -135,3 +135,12 @@ export function safeTrackingCode(value: unknown): string | null {
   const normalized = value.trim().toLowerCase();
   return /^[a-f0-9]{24}$/.test(normalized) ? normalized : null;
 }
+export type PublicDocumentKind = "cv" | "resume";
+
+export function safeDocumentKind(
+  value: unknown,
+  fallback: PublicDocumentKind = "cv",
+): PublicDocumentKind | null {
+  if (value === null || value === undefined || value === "") return fallback;
+  return value === "cv" || value === "resume" ? value : null;
+}

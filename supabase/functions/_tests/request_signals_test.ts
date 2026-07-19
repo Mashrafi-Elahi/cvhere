@@ -5,6 +5,7 @@ import {
   classifySource,
   deviceCategory,
   isKnownBot,
+  safeDocumentKind,
   safeTrackingCode,
   safeUsername,
   sha256Hex,
@@ -15,6 +16,13 @@ test("normalizes valid usernames and rejects malformed values", () => {
   assert.equal(safeUsername("-ayesha"), null);
   assert.equal(safeUsername("ab"), null);
   assert.equal(safeUsername("ayesha_rahman"), null);
+});
+
+test("accepts only the two public document kinds", () => {
+  assert.equal(safeDocumentKind(undefined), "cv");
+  assert.equal(safeDocumentKind("cv"), "cv");
+  assert.equal(safeDocumentKind("resume"), "resume");
+  assert.equal(safeDocumentKind("portfolio"), null);
 });
 
 test("classifies explicit and referrer sources without inventing one", () => {

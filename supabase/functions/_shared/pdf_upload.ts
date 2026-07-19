@@ -1,5 +1,13 @@
-export const maximumPdfBytes = 5 * 1024 * 1024;
+export const maximumResumePdfBytes = 5 * 1024 * 1024;
+export const maximumCvPdfBytes = 10 * 1024 * 1024;
+export const maximumPdfBytes = maximumResumePdfBytes;
 export const maximumPdfPages = 10;
+
+export type HostedDocumentKind = "cv" | "resume";
+
+export function maximumBytesFor(kind: HostedDocumentKind): number {
+  return kind === "cv" ? maximumCvPdfBytes : maximumResumePdfBytes;
+}
 
 const pdfSignature = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]);
 const encryptToken = new TextEncoder().encode("/Encrypt");
@@ -187,6 +195,7 @@ export async function validateAndInspectPdf(
 export function immutablePdfPath(
   userId: string,
   versionId = crypto.randomUUID(),
+  documentKind: HostedDocumentKind = "cv",
 ): string {
   if (
     !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -200,19 +209,35 @@ export function immutablePdfPath(
   ) {
     throw new Error("invalid_version_id");
   }
-  return `${userId}/versions/${versionId.toLowerCase()}.pdf`;
+  return `${userId}/${documentKind}/versions/${versionId.toLowerCase()}.pdf`;
 }
 
-export function isOwnedVersionPath(path: string, userId: string): boolean {
+export function isOwnedVersionPath(
+  path: string,
+  userId: string,
+  documentKind?: HostedDocumentKind,
+): boolean {
   const escapedUserId = userId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(
-    `^${escapedUserId}/versions/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\\.pdf$`,
+  const kindPattern = documentKind ?? "(?:cv|resume)";
+  const currentPattern = new RegExp(
+    `^${escapedUserId}/${kindPattern}/versions/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\\.pdf$`,
     "i",
-  ).test(path);
+  );
+  if (currentPattern.test(path)) return true;
+  return documentKind !== "resume" &&
+    new RegExp(
+      `^${escapedUserId}/versions/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\\.pdf$`,
+      "i",
+    ).test(path);
 }
 
-export function isOwnedPdfPath(path: string, userId: string): boolean {
-  return path === `${userId}/current.pdf` || isOwnedVersionPath(path, userId);
+export function isOwnedPdfPath(
+  path: string,
+  userId: string,
+  documentKind?: HostedDocumentKind,
+): boolean {
+  return (documentKind !== "resume" && path === `${userId}/current.pdf`) ||
+    isOwnedVersionPath(path, userId, documentKind);
 }
 
 export function scanStatusForUpload(manualReview: boolean): string {

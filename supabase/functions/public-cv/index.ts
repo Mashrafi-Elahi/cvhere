@@ -5,7 +5,10 @@ import {
   publicError,
   jsonResponse,
 } from "../_shared/http.ts";
-import { safeUsername } from "../_shared/request_signals.ts";
+import {
+  safeDocumentKind,
+  safeUsername,
+} from "../_shared/request_signals.ts";
 import { serviceClient } from "../_shared/supabase.ts";
 
 function safePdfFilename(value: unknown): string {
@@ -32,12 +35,21 @@ Deno.serve(async (request) => {
   const requestUrl = new URL(request.url);
   const username = safeUsername(requestUrl.searchParams.get("username"));
   if (!username) return publicError(request, "invalid_username", 400);
+  const documentKind = safeDocumentKind(
+    requestUrl.searchParams.get("kind"),
+  );
+  if (!documentKind) {
+    return publicError(request, "invalid_document_kind", 400);
+  }
 
   try {
     const client = serviceClient();
     const { data, error } = await client.rpc(
-      "resolve_published_cv_internal",
-      { p_username: username },
+      "resolve_published_document_internal",
+      {
+        p_username: username,
+        p_document_kind: documentKind,
+      },
     );
     const resolved = Array.isArray(data) ? data[0] : null;
 
@@ -77,11 +89,13 @@ Deno.serve(async (request) => {
     const pdfUrl = new URL(request.url);
     pdfUrl.search = "";
     pdfUrl.searchParams.set("username", username);
+    pdfUrl.searchParams.set("kind", documentKind);
     pdfUrl.searchParams.set("file", "1");
     if (wantsDownload) pdfUrl.searchParams.set("download", "1");
 
     return jsonResponse(request, {
       username: resolved.resolved_username,
+      documentKind: resolved.document_kind,
       displayName: resolved.display_name,
       professionalTitle: resolved.professional_title,
       originalFilename: filename,
@@ -89,6 +103,7 @@ Deno.serve(async (request) => {
       pageCount: resolved.page_count,
       scanStatus: resolved.scan_status,
       updatedAt: resolved.updated_at,
+      expiresAt: resolved.expires_at,
       pdfUrl: pdfUrl.toString(),
     });
   } catch {

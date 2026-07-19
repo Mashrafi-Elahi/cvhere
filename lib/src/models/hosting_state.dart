@@ -1,3 +1,4 @@
+import '../hosting/host_models.dart';
 import '../services/username_policy.dart';
 
 enum CvScanStatus {
@@ -76,7 +77,9 @@ class PublishedCvState {
     required this.scanStatus,
     required this.isPublished,
     required this.updatedAt,
+    this.documentKind = HostedDocumentKind.cv,
     this.publishedAt,
+    this.expiresAt,
   }) : username = UsernamePolicy.normalize(username) {
     if (id.isEmpty || userId.isEmpty || storagePath.isEmpty) {
       throw const FormatException(
@@ -87,7 +90,7 @@ class PublishedCvState {
     if (usernameError != null) {
       throw FormatException('Invalid CV username: $usernameError');
     }
-    if (fileSize <= 0 || fileSize > maximumPdfBytes) {
+    if (fileSize <= 0 || fileSize > documentKind.maximumPdfBytes) {
       throw const FormatException(
           'PDF file size is outside the allowed range.');
     }
@@ -98,6 +101,21 @@ class PublishedCvState {
     if (isPublished && publishedAt == null) {
       throw const FormatException(
         'A published CV must include its publication time.',
+      );
+    }
+    if (!isPublished && (publishedAt != null || expiresAt != null)) {
+      throw const FormatException(
+        'A private document cannot retain a publication window.',
+      );
+    }
+    if (documentKind == HostedDocumentKind.cv && expiresAt != null) {
+      throw const FormatException('A CV publication does not expire.');
+    }
+    if (documentKind == HostedDocumentKind.resume &&
+        isPublished &&
+        (expiresAt == null || !expiresAt!.isAfter(publishedAt!))) {
+      throw const FormatException(
+        'A published résumé must have a valid expiry time.',
       );
     }
   }
@@ -121,10 +139,15 @@ class PublishedCvState {
       isPublished: isPublished,
       publishedAt: _optionalDateTime(json, 'published_at'),
       updatedAt: _requiredDateTime(json, 'updated_at'),
+      documentKind: HostedDocumentKind.fromStorageValue(
+        json['document_kind'],
+      ),
+      expiresAt: _optionalDateTime(json, 'expires_at'),
     );
   }
 
-  static const int maximumPdfBytes = 5 * 1024 * 1024;
+  static const int maximumPdfBytes = 10 * 1024 * 1024;
+  static const int maximumResumePdfBytes = 5 * 1024 * 1024;
   static const int maximumPdfPages = 10;
 
   final String id;
@@ -140,6 +163,8 @@ class PublishedCvState {
   final bool isPublished;
   final DateTime? publishedAt;
   final DateTime updatedAt;
+  final HostedDocumentKind documentKind;
+  final DateTime? expiresAt;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
         'id': id,
@@ -153,6 +178,8 @@ class PublishedCvState {
         'is_published': isPublished,
         'published_at': publishedAt?.toUtc().toIso8601String(),
         'updated_at': updatedAt.toUtc().toIso8601String(),
+        'document_kind': documentKind.storageValue,
+        'expires_at': expiresAt?.toUtc().toIso8601String(),
       };
 }
 

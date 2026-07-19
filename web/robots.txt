@@ -1,6 +1,7 @@
 User-agent: *
 Allow: /
 Allow: /u/demo
+Allow: /demo/insights
 Disallow: /host
 Disallow: /login
 Disallow: /signup
@@ -8,5 +9,6 @@ Disallow: /profile
 Disallow: /settings
 Disallow: /report/
 Disallow: /u/
+Disallow: /r/
 
 Sitemap: https://cvhere.me/sitemap.xml

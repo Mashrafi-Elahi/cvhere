@@ -1,6 +1,8 @@
 import 'dart:typed_data';
 
-const int maxHostedPdfBytes = 5 * 1024 * 1024;
+const int maxResumePdfBytes = 5 * 1024 * 1024;
+const int maxCvPdfBytes = 10 * 1024 * 1024;
+const int maxHostedPdfBytes = maxResumePdfBytes;
 const int maxHostedPdfPages = 10;
 
 enum PdfScanStage {

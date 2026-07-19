@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:resume_me/src/hosting/host_models.dart';
 import 'package:resume_me/src/models/hosting_state.dart';
 
 void main() {
@@ -111,6 +112,47 @@ void main() {
           scanStatus: CvScanStatus.likelyResume,
           isPublished: true,
           updatedAt: DateTime.utc(2026),
+        ),
+        throwsFormatException,
+      );
+    });
+
+    test('requires an explicit bounded expiry for a published resume', () {
+      final PublishedCvState resume = PublishedCvState(
+        id: 'resume-1',
+        userId: 'user-1',
+        username: 'nash-cv',
+        storagePath: 'user-1/resume/versions/file.pdf',
+        originalFilename: 'application.pdf',
+        fileSize: PublishedCvState.maximumResumePdfBytes,
+        pageCount: 2,
+        scanStatus: CvScanStatus.likelyResume,
+        isPublished: true,
+        publishedAt: DateTime.utc(2026, 7, 20),
+        updatedAt: DateTime.utc(2026, 7, 20),
+        documentKind: HostedDocumentKind.resume,
+        expiresAt: DateTime.utc(2026, 8, 19),
+      );
+
+      final PublishedCvState decoded = PublishedCvState.fromJson(
+        _deepCopy(resume.toJson()),
+      );
+      expect(decoded.documentKind, HostedDocumentKind.resume);
+      expect(decoded.expiresAt, DateTime.utc(2026, 8, 19));
+
+      expect(
+        () => PublishedCvState(
+          id: 'resume-1',
+          userId: 'user-1',
+          username: 'nash-cv',
+          storagePath: 'user-1/resume/versions/file.pdf',
+          originalFilename: 'application.pdf',
+          fileSize: PublishedCvState.maximumResumePdfBytes + 1,
+          pageCount: 1,
+          scanStatus: CvScanStatus.likelyResume,
+          isPublished: false,
+          updatedAt: DateTime.utc(2026),
+          documentKind: HostedDocumentKind.resume,
         ),
         throwsFormatException,
       );

@@ -9,6 +9,7 @@ import {
 import {
   immutablePdfPath,
   isOwnedPdfPath,
+  maximumBytesFor,
   PdfUploadError,
   readPdfBody,
   requirePdfContentType,
@@ -16,7 +17,10 @@ import {
   scanStatusForUpload,
   validateAndInspectPdf,
 } from "../_shared/pdf_upload.ts";
-import { safeUsername } from "../_shared/request_signals.ts";
+import {
+  safeDocumentKind,
+  safeUsername,
+} from "../_shared/request_signals.ts";
 import {
   authenticatedUserId,
   serviceClient,
@@ -59,6 +63,12 @@ Deno.serve(async (request) => {
   const requestUrl = new URL(request.url);
   const username = safeUsername(requestUrl.searchParams.get("username"));
   if (!username) return publicError(request, "invalid_username", 400);
+  const documentKind = safeDocumentKind(
+    requestUrl.searchParams.get("kind"),
+  );
+  if (!documentKind) {
+    return publicError(request, "invalid_document_kind", 400);
+  }
 
   let filename: string;
   try {
@@ -79,6 +89,7 @@ Deno.serve(async (request) => {
     const bytes = await readPdfBody(
       request.body,
       request.headers.get("content-length"),
+      maximumBytesFor(documentKind),
     );
     const inspection = await validateAndInspectPdf(bytes, async (pdfBytes) => {
       const document = await PDFDocument.load(pdfBytes, {
@@ -96,7 +107,11 @@ Deno.serve(async (request) => {
       };
     });
 
-    const storagePath = immutablePdfPath(userId);
+    const storagePath = immutablePdfPath(
+      userId,
+      crypto.randomUUID(),
+      documentKind,
+    );
     let uploadError: unknown;
     try {
       const result = await client.storage.from(bucket).upload(
@@ -125,9 +140,10 @@ Deno.serve(async (request) => {
     let commitError: unknown;
     try {
       const result = await client.rpc(
-        "commit_cv_upload_internal",
+        "commit_document_upload_internal",
         {
           p_user_id: userId,
+          p_document_kind: documentKind,
           p_storage_path: storagePath,
           p_original_filename: filename,
           p_file_size: bytes.byteLength,
@@ -150,7 +166,7 @@ Deno.serve(async (request) => {
     let cleanupPending = false;
     const previousPath = previousStoragePath(committed);
     if (previousPath && previousPath !== storagePath) {
-      if (!isOwnedPdfPath(previousPath, userId)) {
+      if (!isOwnedPdfPath(previousPath, userId, documentKind)) {
         cleanupPending = true;
       } else {
         const { error: cleanupError } = await client.storage.from(bucket).remove(
@@ -165,6 +181,7 @@ Deno.serve(async (request) => {
       uploaded: true,
       publishedCvId: record.published_cv_id ?? record.id,
       username: record.username ?? username,
+      documentKind,
       originalFilename: record.original_filename ?? filename,
       fileSize: record.file_size ?? bytes.byteLength,
       pageCount: record.page_count ?? inspection.pageCount,

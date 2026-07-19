@@ -248,7 +248,9 @@ class SupabaseHostingBackend implements HostingBackend {
   }
 
   @override
-  Future<HostedCvRecord?> loadOwnerCv() async {
+  Future<HostedCvRecord?> loadOwnerDocument(
+    HostedDocumentKind kind,
+  ) async {
     final User user = _requireUser();
     final Map<String, dynamic>? profile = await _client
         .from('profiles')
@@ -260,10 +262,12 @@ class SupabaseHostingBackend implements HostingBackend {
         .from('published_cvs')
         .select(
           'id,storage_path,original_filename,file_size,page_count,scan_status,'
-          'is_published,updated_at',
+          'is_published,updated_at,document_kind,expires_at',
         )
         .eq('user_id', user.id)
+        .eq('document_kind', kind.storageValue)
         .maybeSingle();
+    if (cv == null && kind == HostedDocumentKind.resume) return null;
     Uri? privatePdfUri;
     if (cv != null) {
       try {
@@ -295,20 +299,25 @@ class SupabaseHostingBackend implements HostingBackend {
       updatedAt: _dateTime(
         cv?['updated_at'] ?? profile['updated_at'],
       ),
+      documentKind: kind,
       publishedCvId: cv?['id'] as String?,
       privatePdfUri: privatePdfUri,
+      expiresAt:
+          cv?['expires_at'] == null ? null : _dateTime(cv?['expires_at']),
     );
   }
 
   @override
   Future<HostedCvRecord> savePdf(
     ValidatedPdfUpload upload, {
+    required HostedDocumentKind documentKind,
     required String username,
     required String displayName,
     String? professionalTitle,
   }) async {
     return _uploadPdf(
       upload,
+      documentKind: documentKind,
       username: username,
       displayName: displayName,
       professionalTitle: professionalTitle,
@@ -319,12 +328,14 @@ class SupabaseHostingBackend implements HostingBackend {
   @override
   Future<HostedCvRecord> requestManualReview(
     ValidatedPdfUpload upload, {
+    required HostedDocumentKind documentKind,
     required String username,
     required String displayName,
     String? professionalTitle,
   }) async {
     return _uploadPdf(
       upload,
+      documentKind: documentKind,
       username: username,
       displayName: displayName,
       professionalTitle: professionalTitle,
@@ -333,15 +344,18 @@ class SupabaseHostingBackend implements HostingBackend {
   }
 
   @override
-  Future<HostedCvRecord> setPublished(bool isPublished) async {
+  Future<HostedCvRecord> setPublished(
+    bool isPublished, {
+    required HostedDocumentKind documentKind,
+  }) async {
     _requireUser();
-    final HostedCvRecord? existing = await loadOwnerCv();
+    final HostedCvRecord? existing = await loadOwnerDocument(documentKind);
     if (existing == null || existing.originalFilename.isEmpty) {
       throw const HostingException('Upload a validated PDF first.');
     }
     try {
       await _client.rpc<dynamic>(
-        'set_cv_publication',
+        'set_document_publication',
         params: <String, dynamic>{
           'p_published_cv_id': existing.publishedCvId,
           'p_is_published': isPublished,
@@ -350,6 +364,12 @@ class SupabaseHostingBackend implements HostingBackend {
       return existing.copyWith(
         isPublished: isPublished,
         updatedAt: DateTime.now(),
+        expiresAt: isPublished && documentKind.isTemporary
+            ? DateTime.now().toUtc().add(
+                  documentKind.publicationLifetime!,
+                )
+            : null,
+        clearExpiresAt: !isPublished || !documentKind.isTemporary,
       );
     } on PostgrestException catch (error) {
       throw HostingException(error.message, code: error.code);
@@ -357,11 +377,14 @@ class SupabaseHostingBackend implements HostingBackend {
   }
 
   @override
-  Future<void> deletePdf() async {
+  Future<void> deletePdf(HostedDocumentKind documentKind) async {
     _requireUser();
     try {
       final FunctionResponse response = await _client.functions.invoke(
         'delete-cv',
+        queryParameters: <String, dynamic>{
+          'kind': documentKind.storageValue,
+        },
       );
       if (response.status < 200 || response.status >= 300) {
         throw const HostingException(
@@ -381,10 +404,11 @@ class SupabaseHostingBackend implements HostingBackend {
   @override
   Future<PublicCvRecord> resolvePublicCv(
     String username, {
+    required HostedDocumentKind documentKind,
     bool download = false,
   }) async {
     final String normalized = username.toLowerCase();
-    if (normalized == 'demo') {
+    if (normalized == 'demo' && documentKind == HostedDocumentKind.cv) {
       final ByteData data =
           await rootBundle.load('assets/demo/cvhere-demo-resume.pdf');
       return PublicCvRecord(
@@ -395,6 +419,7 @@ class SupabaseHostingBackend implements HostingBackend {
         updatedAt: DateTime(2026, 7, 19),
         pdfBytes: data.buffer.asUint8List(),
         publishedCvId: 'demo-cv',
+        documentKind: HostedDocumentKind.cv,
       );
     }
     try {
@@ -403,6 +428,7 @@ class SupabaseHostingBackend implements HostingBackend {
         method: HttpMethod.get,
         queryParameters: <String, dynamic>{
           'username': normalized,
+          'kind': documentKind.storageValue,
           'download': download ? '1' : '0',
         },
       );
@@ -410,7 +436,9 @@ class SupabaseHostingBackend implements HostingBackend {
         return PublicCvRecord(
           availability: PublicCvAvailability.missing,
           username: normalized,
-          message: 'No published CV is available at this link.',
+          documentKind: documentKind,
+          message:
+              'No published ${documentKind.lowercaseLabel} is available at this link.',
         );
       }
       if (response.status < 200 || response.status >= 300) {
@@ -426,6 +454,11 @@ class SupabaseHostingBackend implements HostingBackend {
         updatedAt: _dateTime(data['updatedAt']),
         signedPdfUri: Uri.tryParse(data['pdfUrl'] as String? ?? ''),
         publishedCvId: data['publishedCvId'] as String?,
+        documentKind: HostedDocumentKind.fromStorageValue(
+          data['documentKind'] ?? documentKind.storageValue,
+        ),
+        expiresAt:
+            data['expiresAt'] == null ? null : _dateTime(data['expiresAt']),
       );
     } on FunctionException catch (error) {
       throw HostingException(error.reasonPhrase ?? 'Public CV lookup failed.');
@@ -435,6 +468,7 @@ class SupabaseHostingBackend implements HostingBackend {
   @override
   Future<void> submitReport({
     required String username,
+    required HostedDocumentKind documentKind,
     required String reason,
     String? details,
   }) async {
@@ -442,6 +476,7 @@ class SupabaseHostingBackend implements HostingBackend {
       'submit-report',
       body: <String, dynamic>{
         'username': username.toLowerCase(),
+        'kind': documentKind.storageValue,
         'reason': reason,
         if (_emptyToNull(details) case final String value) 'details': value,
         'anonymousVisitorId': await _anonymousVisitorId(),
@@ -464,6 +499,7 @@ class SupabaseHostingBackend implements HostingBackend {
         'record-view',
         body: <String, dynamic>{
           'username': cv.username,
+          'kind': cv.documentKind.storageValue,
           'anonymousVisitorId': await _anonymousVisitorId(),
           if (_emptyToNull(source) case final String value) 'source': value,
           if (_emptyToNull(trackingCode) case final String value)
@@ -649,6 +685,7 @@ class SupabaseHostingBackend implements HostingBackend {
 
   Future<HostedCvRecord> _uploadPdf(
     ValidatedPdfUpload upload, {
+    required HostedDocumentKind documentKind,
     required String username,
     required String displayName,
     required bool manualReview,
@@ -666,6 +703,7 @@ class SupabaseHostingBackend implements HostingBackend {
         body: upload.bytes,
         queryParameters: <String, dynamic>{
           'username': normalizedUsername,
+          'kind': documentKind.storageValue,
           'filename': originalFilename,
           if (manualReview) 'manualReview': '1',
         },
@@ -699,14 +737,17 @@ class SupabaseHostingBackend implements HostingBackend {
                 : ResumeDecision.uncertain.storageValue),
         isPublished: false,
         updatedAt: _dateTime(row['updatedAt']),
+        documentKind: documentKind,
         localBytes: upload.bytes,
         publishedCvId: row['publishedCvId'] as String?,
+        expiresAt:
+            row['expiresAt'] == null ? null : _dateTime(row['expiresAt']),
       );
     } on FunctionException catch (error) {
       final String code =
           _functionErrorCode(error) ?? 'server_pdf_validation_failed';
       throw HostingException(
-        _uploadErrorMessage(code),
+        _uploadErrorMessage(code, documentKind),
         code: code,
       );
     }
@@ -767,12 +808,16 @@ class SupabaseHostingBackend implements HostingBackend {
     return null;
   }
 
-  static String _uploadErrorMessage(String code) {
+  static String _uploadErrorMessage(
+    String code,
+    HostedDocumentKind documentKind,
+  ) {
     return switch (code) {
       'invalid_content_type' ||
       'invalid_pdf_filename' =>
         'Choose a file with a valid .pdf name and PDF content type.',
-      'pdf_too_large' => 'The PDF is larger than the 5 MB limit.',
+      'pdf_too_large' =>
+        'The PDF is larger than the ${documentKind.maximumPdfBytes ~/ (1024 * 1024)} MB ${documentKind.label} limit.',
       'pdf_too_many_pages' => 'The PDF has more than the 10-page limit.',
       'encrypted_pdf' =>
         'Password-protected or encrypted PDFs are not supported in version 1.1.',

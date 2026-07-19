@@ -39,6 +39,7 @@ flutter:
     - assets/cvhere-icon-192.png
     - assets/cvhere-icon-512.png
     - assets/demo/cvhere-demo-resume.pdf
+    - assets/demo/cvhere-demo-preview.png
     - assets/fonts/NotoSans-Regular.ttf
     - assets/fonts/NotoSans-Bold.ttf
     - assets/fonts/NotoSansBengali-Regular.ttf

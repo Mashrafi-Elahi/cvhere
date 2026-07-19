@@ -3,14 +3,20 @@ import 'package:go_router/go_router.dart';
 
 import '../app_theme.dart';
 import '../hosting/cvhere_controller.dart';
+import '../hosting/host_models.dart';
 import '../models/report_reason.dart';
 import '../widgets/brand_shell.dart';
 import '../widgets/cvhere_scope.dart';
 
 class ReportPage extends StatefulWidget {
-  const ReportPage({required this.username, super.key});
+  const ReportPage({
+    required this.username,
+    this.documentKind = HostedDocumentKind.cv,
+    super.key,
+  });
 
   final String username;
+  final HostedDocumentKind documentKind;
 
   @override
   State<ReportPage> createState() => _ReportPageState();
@@ -69,9 +75,12 @@ class _ReportPageState extends State<ReportPage> {
                               ),
                               const SizedBox(height: 22),
                               FilledButton(
-                                onPressed: () =>
-                                    context.go('/u/${widget.username}'),
-                                child: const Text('Return to CV'),
+                                onPressed: () => context.go(
+                                  '/${widget.documentKind.routeSegment}/${widget.username}',
+                                ),
+                                child: Text(
+                                  'Return to ${widget.documentKind.label}',
+                                ),
                               ),
                             ],
                           )
@@ -87,7 +96,7 @@ class _ReportPageState extends State<ReportPage> {
                                   const SizedBox(width: 10),
                                   Expanded(
                                     child: Text(
-                                      'Report /u/${widget.username}',
+                                      'Report /${widget.documentKind.routeSegment}/${widget.username}',
                                       style: Theme.of(context)
                                           .textTheme
                                           .headlineMedium,
@@ -156,7 +165,9 @@ class _ReportPageState extends State<ReportPage> {
                               TextButton(
                                 onPressed: controller.busy
                                     ? null
-                                    : () => context.go('/u/${widget.username}'),
+                                    : () => context.go(
+                                          '/${widget.documentKind.routeSegment}/${widget.username}',
+                                        ),
                                 child: const Text('Cancel'),
                               ),
                             ],
@@ -174,6 +185,7 @@ class _ReportPageState extends State<ReportPage> {
   Future<void> _submit() async {
     final bool success = await CvHereScope.controllerOf(context).submitReport(
       username: widget.username,
+      documentKind: widget.documentKind,
       reason: _reason.value,
       details: _detailsController.text,
     );

@@ -56,27 +56,33 @@ class LinkActions {
     };
   }
 
-  static Future<LinkActionOutcome> whatsapp(Uri url) {
+  static Future<LinkActionOutcome> whatsapp(
+    Uri url, {
+    String documentLabel = 'CV',
+  }) {
     final Uri tracked = withSource(url, 'whatsapp');
     return open(
       Uri.https(
         'wa.me',
         '/',
         <String, String>{
-          'text': 'Here is my CV: $tracked',
+          'text': 'Here is my $documentLabel: $tracked',
         },
       ),
     );
   }
 
-  static Future<LinkActionOutcome> email(Uri url) {
+  static Future<LinkActionOutcome> email(
+    Uri url, {
+    String documentLabel = 'CV',
+  }) {
     final Uri tracked = withSource(url, 'email');
     return open(
       Uri(
         scheme: 'mailto',
         queryParameters: <String, String>{
-          'subject': 'My CV',
-          'body': 'Here is my CV: $tracked',
+          'subject': 'My $documentLabel',
+          'body': 'Here is my $documentLabel: $tracked',
         },
       ),
     );
@@ -110,7 +116,9 @@ class LinkActions {
     }
     final Uri? uri = cv.signedPdfUri;
     if (uri == null) {
-      throw const HostingException('No PDF is available for this CV.');
+      throw HostingException(
+        'No PDF is available for this ${cv.documentKind.label}.',
+      );
     }
     final http.Response response = await http.get(uri);
     if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -134,7 +142,9 @@ class LinkActions {
     String? filename,
   }) async {
     final Uint8List bytes = await loadPdfBytes(cv);
-    final String safeName = _safeName(filename ?? '${cv.username}-cv');
+    final String safeName = _safeName(
+      filename ?? '${cv.username}-${cv.documentKind.storageValue}',
+    );
     final String? path = await FileSaver.instance.saveAs(
       name: safeName,
       bytes: bytes,
@@ -151,7 +161,7 @@ class LinkActions {
     if (!info.canPrint) return LinkActionOutcome.unsupported;
     final Uint8List bytes = await loadPdfBytes(cv);
     final bool completed = await Printing.layoutPdf(
-      name: '${_safeName(cv.username)}-cv.pdf',
+      name: '${_safeName(cv.username)}-${cv.documentKind.storageValue}.pdf',
       onLayout: (_) async => bytes,
     );
     return completed
@@ -164,7 +174,7 @@ class LinkActions {
     if (!info.canShare) return LinkActionOutcome.unsupported;
     final bool completed = await Printing.sharePdf(
       bytes: await loadPdfBytes(cv),
-      filename: '${_safeName(cv.username)}-cv.pdf',
+      filename: '${_safeName(cv.username)}-${cv.documentKind.storageValue}.pdf',
     );
     return completed
         ? LinkActionOutcome.completed

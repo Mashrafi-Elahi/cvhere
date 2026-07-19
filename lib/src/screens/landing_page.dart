@@ -148,7 +148,7 @@ class _Hero extends StatelessWidget {
               key: const Key('hero-view-demo'),
               onPressed: () => context.go('/u/demo'),
               icon: const Icon(Icons.open_in_new),
-              label: const Text('View demo'),
+              label: const Text('Open live demo'),
               style: OutlinedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 22,
@@ -1659,13 +1659,13 @@ class _InsightsSection extends StatelessWidget {
                 const SizedBox(height: 24),
                 FilledButton.icon(
                   key: const Key('landing-insights-cta'),
-                  onPressed: () => context.go('/signup'),
+                  onPressed: () => context.go('/demo/insights'),
                   style: FilledButton.styleFrom(
                     backgroundColor: const Color(0xFF7FA7FF),
                     foregroundColor: AppColors.ink,
                   ),
                   icon: const Icon(Icons.insights_outlined),
-                  label: const Text('Start tracking free'),
+                  label: const Text('Open insights demo'),
                 ),
               ],
             );
@@ -1962,7 +1962,7 @@ class _ReferralSection extends StatelessWidget {
         child: Column(
           children: <Widget>[
             const Text(
-              'REFER & EARN RECOGNITION',
+              'REFER & UNLOCK CV VIEW INSIGHTS',
               style: TextStyle(
                 color: AppColors.cobalt,
                 fontSize: 11,
@@ -1972,7 +1972,7 @@ class _ReferralSection extends StatelessWidget {
             ),
             const SizedBox(height: 14),
             Text(
-              'Invite friends. Unlock supporter badges.',
+              'Invite friends. Unlock view insights.',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.headlineLarge,
             ),
@@ -1982,7 +1982,8 @@ class _ReferralSection extends StatelessWidget {
               child: const Text(
                 'Share your personal invite link and help another job seeker '
                 'claim a memorable URL. A referral becomes verified after they '
-                'claim their CVHere link.',
+                'claim their CVHere link. Verified referrals count toward free '
+                'CV View Insights access.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: AppColors.slate,
@@ -1998,20 +1999,20 @@ class _ReferralSection extends StatelessWidget {
               alignment: WrapAlignment.center,
               children: <Widget>[
                 _ReferralMilestone(
-                  count: '1 referral',
-                  badge: 'Founding Referrer',
-                  icon: Icons.flag_outlined,
-                ),
-                _ReferralMilestone(
-                  count: '3 referrals',
-                  badge: 'Community Builder',
+                  count: '5 referrals',
+                  reward: '6 months free',
                   icon: Icons.groups_outlined,
                   featured: true,
                 ),
                 _ReferralMilestone(
-                  count: '5 referrals',
-                  badge: 'CVHere Champion',
+                  count: '8 referrals',
+                  reward: '1 year free',
                   icon: Icons.workspace_premium_outlined,
+                ),
+                _ReferralMilestone(
+                  count: '10 referrals',
+                  reward: '3 years free',
+                  icon: Icons.auto_awesome_outlined,
                 ),
               ],
             ),
@@ -2033,10 +2034,22 @@ class _ReferralSection extends StatelessWidget {
             ),
             const SizedBox(height: 14),
             const Text(
-              'Badges are free recognition—not cash, subscription credit or a '
-              'hiring promise.',
+              'Launch rewards will activate when backend entitlement '
+              'enforcement is connected. Existing verified referrals will '
+              'still count.',
               textAlign: TextAlign.center,
               style: TextStyle(color: AppColors.slate, fontSize: 12),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              '100-user launch goal: CV View Insights will open to everyone '
+              'for a limited promotional period, with dates announced in app.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: AppColors.cobalt,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ],
         ),
@@ -2048,20 +2061,20 @@ class _ReferralSection extends StatelessWidget {
 class _ReferralMilestone extends StatelessWidget {
   const _ReferralMilestone({
     required this.count,
-    required this.badge,
+    required this.reward,
     required this.icon,
     this.featured = false,
   });
 
   final String count;
-  final String badge;
+  final String reward;
   final IconData icon;
   final bool featured;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 280,
+      width: 260,
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
         color: featured ? AppColors.ink : Colors.white,
@@ -2096,7 +2109,7 @@ class _ReferralMilestone extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            badge,
+            reward,
             textAlign: TextAlign.center,
             style: TextStyle(
               color: featured ? Colors.white : AppColors.ink,
@@ -2106,7 +2119,7 @@ class _ReferralMilestone extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Dashboard badge',
+            'CV View Insights access',
             style: TextStyle(
               color: featured ? const Color(0xFF7FA7FF) : AppColors.cobalt,
               fontSize: 12,

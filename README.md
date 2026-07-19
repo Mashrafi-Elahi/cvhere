@@ -1,38 +1,44 @@
 # CVHere 1.1 — PDF link host
 
-CVHere gives an existing résumé PDF a clean, recruiter-friendly public link.
-An owner signs in, claims a unique username, validates and previews the actual
-PDF, then publishes it at:
+CVHere gives existing CV and résumé PDFs clean, recruiter-friendly public
+links. An owner signs in, claims one unique username, validates and previews
+the actual files, then may publish:
 
 ```text
-https://cvhere.me/u/username
+CV       https://cvhere.me/u/username
+Résumé   https://cvhere.me/r/username
 ```
 
 Recruiters can view, open, download, print, copy, share, use WhatsApp, or report
-the published document. Owners can replace, unpublish, or delete their PDF and
-see private CV View Insights.
-
-Repository: [github.com/Mashrafi-Elahi/cvhere](https://github.com/Mashrafi-Elahi/cvhere)
+either published document. Each account has at most one CV slot and one résumé
+slot. The CV remains published until its owner unpublishes it; a résumé
+publication is temporary and expires after 30 days. Owners can replace,
+unpublish, or delete either PDF and see private CV View Insights.
 
 ## Product journey
 
 1. Open `/` and choose **Host my CV**.
 2. Sign up or log in with email/password, Google, or LinkedIn.
-3. Claim a case-insensitive unique username.
-4. Select a PDF and complete the real seven-stage blue validation scan.
-5. Preview the selected file, then publish it.
-6. Share `/u/username`; the signed-out page is read-only.
-7. Manage publication, replacement, sharing, analytics, and tracking links from
+3. Claim one case-insensitive unique username.
+4. Choose the **CV** slot (10 MB) or temporary **Résumé** slot (5 MB).
+5. Select a PDF and complete the real seven-stage blue validation scan.
+6. Preview the exact selected file, then publish it.
+7. Share `/u/username` for the CV or `/r/username` for the temporary résumé;
+   both signed-out pages are read-only.
+8. Manage publication, replacement, sharing, analytics, and tracking links from
    `/profile`.
 
 Implemented routes are `/`, `/blog`, `/host`, `/login`, `/signup`, `/profile`,
-`/u/:username`, `/report/:username`, and `/settings`. Unknown paths show a 404,
-and `web/_redirects` enables direct route loads and browser refreshes. `/blog`
-contains the founder article explaining what CVHere view signals can and cannot
-prove.
+`/u/:username`, `/r/:username`, `/report/:username`, and `/settings`. Unknown
+paths show a 404, and `web/_redirects` enables direct route loads and browser
+refreshes. `/blog` contains a developer note explaining what CVHere view
+signals can and cannot prove.
 
 `/u/demo` uses the bundled synthetic sample résumé and works without Supabase.
-It is a product demo only and is never substituted for a user's selected PDF.
+It opens the actual recruiter view and falls back to a preview rendered from
+that same PDF if an embedded viewer stalls or fails. `/demo/insights` shows the
+fictional owner dashboard that would appear after sign-in. Demo data is never
+mixed with a user's selected PDF or analytics.
 
 ## Run locally
 
@@ -138,17 +144,19 @@ that has been pasted into chat, logs, or issue trackers.
 
 The migrations create `profiles`, `published_cvs`, `reports`,
 `tracking_links`, `cv_view_events`, and retained daily aggregates. They also
-create the private `cv-pdfs` bucket with a 5 MB limit. Keep it private.
-Accepted files use immutable private
-`{auth.uid()}/versions/{random-uuid}.pdf` objects. The database points to
-exactly one current version, and owners can read only that selected object.
-`upload-cv` validates the bytes server-side before atomically changing that
-pointer, then removes the previous version. A failed replacement therefore
-cannot overwrite the live PDF. Public resolution and PDF delivery go through
-`public-cv`, which re-checks that the account and CV are active and published
-on every file request. It never exposes private bucket credentials. Row Level
-Security keeps profiles, PDFs, tracking links, reports, and raw analytics
-tenant-scoped. See
+create the private `cv-pdfs` bucket with a 10 MB hard bucket limit. Keep it
+private. The Edge boundary applies the stricter per-slot limits: 10 MB for CV
+and 5 MB for résumé. Accepted files use immutable private
+`{auth.uid()}/{cv|resume}/versions/{random-uuid}.pdf` objects. The database
+points to at most one current version in each slot, and owners can read only
+their selected objects. `upload-cv` validates the bytes server-side before
+atomically changing the selected slot's pointer, then removes that slot's
+previous version. A failed replacement therefore cannot overwrite either live
+PDF. Public resolution and PDF delivery go through `public-cv`, which
+re-checks the requested document kind, active account, publication state, and
+temporary résumé expiry on every file request. It never exposes private bucket
+credentials. Row Level Security keeps profiles, PDFs, tracking links, reports,
+and raw analytics tenant-scoped. See
 [`supabase/README.md`](supabase/README.md) for endpoint contracts, trusted edge
 country metadata, retention, and operational details.
 
@@ -173,12 +181,14 @@ Auth-user deletion still requires the operator's configured deletion process.
 
 ## PDF validation and scanner
 
-Version 1.1 hosts one active raw PDF per account. A file must:
+Version 1.1 hosts at most one permanent CV slot and one temporary résumé slot
+per account. The same username owns both. A file must:
 
 - have a `.pdf` extension and a compatible MIME type when one is supplied;
 - begin with the `%PDF-` signature;
 - parse successfully;
-- be 5 MB or smaller and contain 1–10 pages;
+- be no larger than its slot limit (CV 10 MB; résumé 5 MB) and contain 1–10
+  pages;
 - not be encrypted or password-protected; and
 - contain at least one renderable page.
 
@@ -229,8 +239,12 @@ username. An authenticated database function records at most one inviter for an
 account during signup; callers who already claimed a profile cannot be
 attributed later by visiting a crafted referral URL. The dashboard counts a
 referral only after the invited account claims an active CVHere username.
-Verified counts unlock free recognition labels at 1, 3, and 5 referrals. There
-is no cash, subscription credit, or paid entitlement.
+New accounts include 1 month of CV View Insights. The referral reward ladder
+starts at 5 referrals for 6 months, 8 for 1 year, and 10 for 3 years. The
+current frontend displays the ladder and preserves verified counts; reward
+activation requires backend entitlement enforcement. At 100 verified users,
+the product plans a temporary all-user CV View Insights promotion with dates
+announced in app.
 
 For trusted approximate country data behind Cloudflare, proxy `record-view`
 through a Worker and set the matching `CVHERE_TRUST_COUNTRY_HEADER` and
@@ -251,7 +265,7 @@ output directory. The repository includes:
   submitted for indexing; private/account routes and real CV profiles are not.
 
 Add `cvhere.me` as the Pages custom domain, keep HTTPS enforced, and verify
-direct refreshes such as `/u/demo` and `/u/username`.
+direct refreshes such as `/u/demo`, `/u/username`, and `/r/username`.
 
 The simplest free deployment is a local release build followed by Cloudflare
 Pages Direct Upload:
@@ -270,13 +284,17 @@ return `200`, submit the sitemap in Google Search Console, and confirm
 Cloudflare bot rules do not challenge legitimate search crawlers. Search
 placement is earned and cannot be guaranteed by metadata alone.
 
-The guaranteed version 1.1 URL is `/u/username`. The Flutter router can also
-interpret a single-label `username.cvhere.me` host, but wildcard delivery is an
-external opt-in: create proxied wildcard DNS for `*.cvhere.me`, route it through
-a Cloudflare Worker or hosting configuration that forwards to the same Pages
-build while preserving the hostname, and test certificates, unknown usernames,
-PDF delivery, and refreshes. Do not advertise subdomains until that wildcard
-DNS and routing are live and verified.
+The guaranteed version 1.1 links are `/u/username` for the CV and `/r/username`
+for the temporary résumé. The Flutter router can also interpret
+`username.cvhere.me` as the CV and `resume-username.cvhere.me` as the résumé,
+but wildcard delivery is an external opt-in: create proxied wildcard DNS for
+`*.cvhere.me`, route it through a Cloudflare Worker or hosting configuration
+that forwards to the same Pages build while preserving the hostname, and test
+certificates, unknown usernames, both document kinds, PDF delivery, expiry, and
+refreshes. The hyphenated résumé host intentionally stays within one wildcard
+label; `resume.username.cvhere.me` would require separate nested-wildcard
+infrastructure. Do not advertise subdomains until DNS and routing are live and
+verified.
 
 ## Verification
 
@@ -307,8 +325,8 @@ written to `build/web`.
 - An unlikely résumé can be stored privately with
   `manual_review_requested`, but an operator review queue and decision process
   still require external moderation operations.
-- Password-protected files, PDFs over 5 MB or 10 pages, and unknown email
-  providers are unsupported in version 1.1.
+- Password-protected files, CVs over 10 MB, résumés over 5 MB, PDFs over 10
+  pages, and unknown email providers are unsupported in version 1.1.
 - The browser and operating system determine whether native Share, print, and
   file-save surfaces are available.
 - Résumé detection is deliberately conservative and local. There is no OCR,

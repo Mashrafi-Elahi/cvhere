@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +14,17 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('plugins.flutter.io/path_provider'),
+      (MethodCall call) async {
+        if (call.method == 'getTemporaryDirectory' ||
+            call.method == 'getApplicationCacheDirectory') {
+          return Directory.systemTemp.path;
+        }
+        return null;
+      },
+    );
     final FontLoader interfaceFont = FontLoader('Inter')
       ..addFont(rootBundle.load('assets/fonts/NotoSans-Regular.ttf'));
     final FontLoader displayFont = FontLoader('Georgia')
@@ -20,6 +33,14 @@ void main() {
       interfaceFont.load(),
       displayFont.load(),
     ]);
+  });
+
+  tearDownAll(() async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('plugins.flutter.io/path_provider'),
+      null,
+    );
   });
 
   for (final Size size in <Size>[
@@ -124,7 +145,7 @@ void main() {
         ),
       );
 
-      final Finder footer = find.byKey(const Key('footer-talk-to-developer'));
+      final Finder footer = find.byKey(const Key('footer-blog'));
       await tester.scrollUntilVisible(
         footer,
         700,
@@ -140,6 +161,68 @@ void main() {
         find.byKey(const Key('visual-capture')),
         matchesGoldenFile(
           'goldens/landing_footer_${size.width.toInt()}.png',
+        ),
+      );
+
+      await tester.tap(find.text('Live demo').last);
+      for (var attempt = 0;
+          attempt < 30 &&
+              find
+                  .byKey(const Key('public-live-demo-badge'))
+                  .evaluate()
+                  .isEmpty;
+          attempt++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(
+        find.byKey(const Key('public-live-demo-badge')),
+        findsOneWidget,
+      );
+      await tester.runAsync(
+        () => precacheImage(
+          const AssetImage('assets/demo/cvhere-demo-preview.png'),
+          tester.element(
+            find.byKey(const Key('public-live-demo-badge')),
+          ),
+        ),
+      );
+      for (var attempt = 0;
+          attempt < 50 &&
+              find
+                  .byKey(const Key('public-demo-preview-fallback'))
+                  .evaluate()
+                  .isEmpty;
+          attempt++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(
+        find.byKey(const Key('public-demo-preview-fallback')),
+        findsOneWidget,
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      await expectLater(
+        find.byKey(const Key('visual-capture')),
+        matchesGoldenFile(
+          'goldens/public_demo_${size.width.toInt()}.png',
+        ),
+      );
+
+      await tester.tap(
+        find.byKey(const Key('public-demo-owner-insights')),
+      );
+      for (var attempt = 0;
+          attempt < 30 &&
+              find.byKey(const Key('insights-demo-page')).evaluate().isEmpty;
+          attempt++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byKey(const Key('insights-demo-page')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await expectLater(
+        find.byKey(const Key('visual-capture')),
+        matchesGoldenFile(
+          'goldens/insights_demo_${size.width.toInt()}.png',
         ),
       );
     });

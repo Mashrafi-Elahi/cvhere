@@ -1,10 +1,12 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:pdfrx/pdfrx.dart';
 
 import '../app_theme.dart';
 import '../hosting/host_models.dart';
+import 'pdf_document_renderer.dart'
+    if (dart.library.js_interop) 'pdf_document_renderer_web.dart' as renderer;
 
 class PdfDocumentSurface extends StatefulWidget {
   const PdfDocumentSurface({
@@ -13,6 +15,8 @@ class PdfDocumentSurface extends StatefulWidget {
     this.uri,
     this.onLoaded,
     this.onFailed,
+    this.onOpenExternally,
+    this.failureFallback,
     this.compact = false,
     super.key,
   }) : assert(bytes != null || uri != null);
@@ -21,6 +25,8 @@ class PdfDocumentSurface extends StatefulWidget {
     required PublicCvRecord cv,
     VoidCallback? onLoaded,
     VoidCallback? onFailed,
+    VoidCallback? onOpenExternally,
+    Widget? failureFallback,
     bool compact = false,
     Key? key,
   }) {
@@ -32,6 +38,8 @@ class PdfDocumentSurface extends StatefulWidget {
       uri: cv.signedPdfUri,
       onLoaded: onLoaded,
       onFailed: onFailed,
+      onOpenExternally: onOpenExternally,
+      failureFallback: failureFallback,
       compact: compact,
     );
   }
@@ -41,6 +49,8 @@ class PdfDocumentSurface extends StatefulWidget {
   final Uri? uri;
   final VoidCallback? onLoaded;
   final VoidCallback? onFailed;
+  final VoidCallback? onOpenExternally;
+  final Widget? failureFallback;
   final bool compact;
 
   @override
@@ -50,6 +60,13 @@ class PdfDocumentSurface extends StatefulWidget {
 class _PdfDocumentSurfaceState extends State<PdfDocumentSurface> {
   bool _loaded = false;
   bool _failed = false;
+  Timer? _fallbackTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleFallback();
+  }
 
   @override
   void didUpdateWidget(covariant PdfDocumentSurface oldWidget) {
@@ -59,12 +76,34 @@ class _PdfDocumentSurfaceState extends State<PdfDocumentSurface> {
         !identical(oldWidget.bytes, widget.bytes)) {
       _loaded = false;
       _failed = false;
+      _scheduleFallback();
     }
+  }
+
+  @override
+  void dispose() {
+    _fallbackTimer?.cancel();
+    super.dispose();
+  }
+
+  void _scheduleFallback() {
+    _fallbackTimer?.cancel();
+    final timeout = widget.failureFallback == null
+        ? const Duration(seconds: 8)
+        : const Duration(seconds: 3);
+    _fallbackTimer = Timer(timeout, () {
+      if (!mounted || _loaded || _failed) return;
+      setState(() => _failed = true);
+      widget.onFailed?.call();
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     if (_failed) {
+      if (widget.failureFallback case final Widget fallback) {
+        return fallback;
+      }
       return ColoredBox(
         color: const Color(0xFFF1F3F7),
         child: Center(
@@ -85,12 +124,23 @@ class _PdfDocumentSurfaceState extends State<PdfDocumentSurface> {
                 ),
                 const SizedBox(height: 10),
                 OutlinedButton(
-                  onPressed: () => setState(() {
-                    _failed = false;
-                    _loaded = false;
-                  }),
+                  onPressed: () {
+                    setState(() {
+                      _failed = false;
+                      _loaded = false;
+                    });
+                    _scheduleFallback();
+                  },
                   child: const Text('Retry'),
                 ),
+                if (widget.onOpenExternally != null) ...<Widget>[
+                  const SizedBox(height: 8),
+                  TextButton.icon(
+                    onPressed: widget.onOpenExternally,
+                    icon: const Icon(Icons.open_in_new, size: 18),
+                    label: const Text('Open or download PDF'),
+                  ),
+                ],
               ],
             ),
           ),
@@ -98,34 +148,23 @@ class _PdfDocumentSurfaceState extends State<PdfDocumentSurface> {
       );
     }
 
-    final PdfViewerParams params = PdfViewerParams(
-      margin: widget.compact ? 8 : 18,
-      backgroundColor: const Color(0xFFE7EAF0),
-      onDocumentLoadFinished: (_, bool succeeded) {
+    return renderer.buildPdfDocumentRenderer(
+      sourceName: widget.sourceName,
+      bytes: widget.bytes,
+      uri: widget.uri,
+      compact: widget.compact,
+      onLoadFinished: (bool succeeded) {
         if (!mounted) return;
         if (succeeded && !_loaded) {
+          _fallbackTimer?.cancel();
           setState(() => _loaded = true);
           widget.onLoaded?.call();
         } else if (!succeeded) {
+          _fallbackTimer?.cancel();
           setState(() => _failed = true);
           widget.onFailed?.call();
         }
       },
-    );
-    if (widget.bytes case final Uint8List bytes) {
-      return PdfViewer.data(
-        bytes,
-        key: ValueKey<String>('pdf-bytes-${widget.sourceName}'),
-        sourceName: widget.sourceName,
-        firstAttemptByEmptyPassword: false,
-        params: params,
-      );
-    }
-    return PdfViewer.uri(
-      widget.uri!,
-      key: ValueKey<String>('pdf-uri-${widget.sourceName}'),
-      firstAttemptByEmptyPassword: false,
-      params: params,
     );
   }
 }

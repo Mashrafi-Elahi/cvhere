@@ -18,7 +18,9 @@ class CvHereController extends ChangeNotifier {
 
   StreamSubscription<AccountIdentity?>? _authSubscription;
   AccountIdentity? _account;
-  HostedCvRecord? _ownerCv;
+  final Map<HostedDocumentKind, HostedCvRecord> _ownerDocuments =
+      <HostedDocumentKind, HostedCvRecord>{};
+  HostedDocumentKind _selectedDocumentKind = HostedDocumentKind.cv;
   PdfUploadCandidate? _candidate;
   PdfScanResult? _scanResult;
   PdfScanProgress? _scanProgress;
@@ -38,7 +40,12 @@ class CvHereController extends ChangeNotifier {
   int _ownerStateGeneration = 0;
 
   AccountIdentity? get account => _account;
-  HostedCvRecord? get ownerCv => _ownerCv;
+  HostedCvRecord? get ownerCv => _ownerDocuments[HostedDocumentKind.cv];
+  HostedCvRecord? get ownerResume => _ownerDocuments[HostedDocumentKind.resume];
+  HostedCvRecord? ownerDocument(HostedDocumentKind kind) =>
+      _ownerDocuments[kind];
+  HostedCvRecord? get ownerProfile => ownerCv ?? ownerResume;
+  HostedDocumentKind get selectedDocumentKind => _selectedDocumentKind;
   PdfUploadCandidate? get uploadCandidate => _candidate;
   PdfScanResult? get scanResult => _scanResult;
   PdfScanProgress? get scanProgress => _scanProgress;
@@ -65,9 +72,10 @@ class CvHereController extends ChangeNotifier {
       _authSubscription = backend.authChanges.listen(_onAuthChanged);
       if (_account != null) {
         final int ownerGeneration = ++_ownerStateGeneration;
-        final HostedCvRecord? ownerCv = await backend.loadOwnerCv();
+        final Map<HostedDocumentKind, HostedCvRecord> ownerDocuments =
+            await _loadOwnerDocuments();
         if (ownerGeneration == _ownerStateGeneration) {
-          _ownerCv = ownerCv;
+          _replaceOwnerDocuments(ownerDocuments);
         }
       }
     } catch (error) {
@@ -99,12 +107,13 @@ class CvHereController extends ChangeNotifier {
       if (account.emailVerified) {
         await _registerReferralQuietly(referrer);
         final int ownerGeneration = ++_ownerStateGeneration;
-        final HostedCvRecord? ownerCv = await backend.loadOwnerCv();
+        final Map<HostedDocumentKind, HostedCvRecord> ownerDocuments =
+            await _loadOwnerDocuments();
         if (generation == _authGeneration &&
             ownerGeneration == _ownerStateGeneration &&
             _account?.id == account.id &&
             !_disposed) {
-          _ownerCv = ownerCv;
+          _replaceOwnerDocuments(ownerDocuments);
         }
       }
     });
@@ -120,12 +129,13 @@ class CvHereController extends ChangeNotifier {
       final int generation = ++_authGeneration;
       final int ownerGeneration = ++_ownerStateGeneration;
       _account = account;
-      final HostedCvRecord? ownerCv = await backend.loadOwnerCv();
+      final Map<HostedDocumentKind, HostedCvRecord> ownerDocuments =
+          await _loadOwnerDocuments();
       if (generation == _authGeneration &&
           ownerGeneration == _ownerStateGeneration &&
           _account?.id == account.id &&
           !_disposed) {
-        _ownerCv = ownerCv;
+        _replaceOwnerDocuments(ownerDocuments);
       }
       _notice = 'Welcome back.';
     });
@@ -161,7 +171,7 @@ class CvHereController extends ChangeNotifier {
       _insightsGeneration++;
       await backend.signOut();
       _account = null;
-      _ownerCv = null;
+      _ownerDocuments.clear();
       _insights = null;
       _candidate = null;
       _scanResult = null;
@@ -177,7 +187,7 @@ class CvHereController extends ChangeNotifier {
       _insightsGeneration++;
       await backend.requestAccountDeletion();
       _account = null;
-      _ownerCv = null;
+      _ownerDocuments.clear();
       _insights = null;
       _candidate = null;
       _scanResult = null;
@@ -201,12 +211,34 @@ class CvHereController extends ChangeNotifier {
         displayName: displayName,
         professionalTitle: professionalTitle,
       );
-      if (generation == _ownerStateGeneration) _ownerCv = ownerCv;
+      if (generation == _ownerStateGeneration) {
+        _ownerDocuments[HostedDocumentKind.cv] = ownerCv;
+      }
       _notice = 'Your CVHere link is reserved.';
     });
   }
 
-  Future<bool> scanPdf(PdfUploadCandidate candidate) async {
+  void selectDocumentKind(
+    HostedDocumentKind kind, {
+    bool notify = true,
+  }) {
+    if (_selectedDocumentKind == kind) return;
+    cancelScan(notify: false);
+    _selectedDocumentKind = kind;
+    _insights = null;
+    _insightsError = null;
+    _insightsGeneration++;
+    _notice = null;
+    _error = null;
+    if (notify) _notify();
+  }
+
+  Future<bool> scanPdf(
+    PdfUploadCandidate candidate, {
+    HostedDocumentKind? documentKind,
+  }) async {
+    final HostedDocumentKind kind = documentKind ?? _selectedDocumentKind;
+    _selectedDocumentKind = kind;
     final int generation = ++_operationGeneration;
     _scanCancellation?.cancel();
     final PdfScanCancellationToken token = PdfScanCancellationToken();
@@ -222,6 +254,7 @@ class CvHereController extends ChangeNotifier {
     try {
       final PdfScanResult result = await pdfScanner.scan(
         candidate,
+        maximumBytes: kind.maximumPdfBytes,
         cancellationToken: token,
         onProgress: (PdfScanProgress progress) {
           if (generation != _operationGeneration || _disposed) return;
@@ -267,7 +300,7 @@ class CvHereController extends ChangeNotifier {
     }
   }
 
-  void cancelScan() {
+  void cancelScan({bool notify = true}) {
     _operationGeneration++;
     _scanCancellation?.cancel();
     _scanCancellation = null;
@@ -275,8 +308,10 @@ class CvHereController extends ChangeNotifier {
     _scanProgress = null;
     _candidate = null;
     _scanResult = null;
-    _notice = 'Scan cancelled. Nothing was uploaded.';
-    _notify();
+    if (notify) {
+      _notice = 'Scan cancelled. Nothing was uploaded.';
+      _notify();
+    }
   }
 
   Future<bool> uploadValidatedPdf({
@@ -284,7 +319,9 @@ class CvHereController extends ChangeNotifier {
     required String displayName,
     String? professionalTitle,
     bool ownerConfirmedUncertain = false,
+    HostedDocumentKind? documentKind,
   }) async {
+    final HostedDocumentKind kind = documentKind ?? _selectedDocumentKind;
     final PdfUploadCandidate? candidate = _candidate;
     final PdfScanResult? result = _scanResult;
     if (candidate == null || result == null) {
@@ -323,12 +360,16 @@ class CvHereController extends ChangeNotifier {
           },
           reasons: result.reasons,
         ),
+        documentKind: kind,
         username: username,
         displayName: displayName,
         professionalTitle: professionalTitle,
       );
-      if (generation == _ownerStateGeneration) _ownerCv = ownerCv;
-      _notice = 'PDF uploaded privately. Review it before publishing.';
+      if (generation == _ownerStateGeneration) {
+        _ownerDocuments[kind] = ownerCv;
+      }
+      _notice =
+          '${kind.label} uploaded privately. Review it before publishing.';
     });
   }
 
@@ -336,7 +377,9 @@ class CvHereController extends ChangeNotifier {
     required String username,
     required String displayName,
     String? professionalTitle,
+    HostedDocumentKind? documentKind,
   }) async {
+    final HostedDocumentKind kind = documentKind ?? _selectedDocumentKind;
     final PdfUploadCandidate? candidate = _candidate;
     final PdfScanResult? result = _scanResult;
     if (candidate == null || result == null || !result.requiresManualReview) {
@@ -356,63 +399,88 @@ class CvHereController extends ChangeNotifier {
           decision: ResumeDecision.unlikelyResume,
           reasons: result.reasons,
         ),
+        documentKind: kind,
         username: username,
         displayName: displayName,
         professionalTitle: professionalTitle,
       );
-      if (generation == _ownerStateGeneration) _ownerCv = ownerCv;
+      if (generation == _ownerStateGeneration) {
+        _ownerDocuments[kind] = ownerCv;
+      }
       _notice =
           'Manual review requested. The PDF remains private while it is reviewed.';
     });
   }
 
-  Future<bool> setPublished(bool value) async {
+  Future<bool> setPublished(
+    bool value, {
+    HostedDocumentKind? documentKind,
+  }) async {
+    final HostedDocumentKind kind = documentKind ?? _selectedDocumentKind;
     return _guard(() async {
       final int generation = ++_ownerStateGeneration;
-      final HostedCvRecord ownerCv = await backend.setPublished(value);
-      if (generation == _ownerStateGeneration) _ownerCv = ownerCv;
+      final HostedCvRecord ownerCv = await backend.setPublished(
+        value,
+        documentKind: kind,
+      );
+      if (generation == _ownerStateGeneration) {
+        _ownerDocuments[kind] = ownerCv;
+      }
       _notice = value
-          ? 'Your CV is live.'
-          : 'Your CV is unpublished. New public requests are blocked.';
+          ? kind.isTemporary
+              ? 'Your résumé is live for 30 days.'
+              : 'Your CV is live.'
+          : 'Your ${kind.lowercaseLabel} is unpublished. '
+              'New public requests are blocked.';
     });
   }
 
-  Future<bool> deletePdf() async {
+  Future<bool> deletePdf({HostedDocumentKind? documentKind}) async {
+    final HostedDocumentKind kind = documentKind ?? _selectedDocumentKind;
     return _guard(() async {
       final int generation = ++_ownerStateGeneration;
-      await backend.deletePdf();
+      await backend.deletePdf(kind);
       if (generation == _ownerStateGeneration) {
-        _ownerCv = _ownerCv?.copyWith(
-          originalFilename: '',
-          fileSize: 0,
-          pageCount: 0,
-          scanStatus: 'not_scanned',
-          isPublished: false,
-          updatedAt: DateTime.now(),
-          clearLocalBytes: true,
-        );
+        _ownerDocuments[kind] = _ownerDocuments[kind]?.copyWith(
+              originalFilename: '',
+              fileSize: 0,
+              pageCount: 0,
+              scanStatus: 'not_scanned',
+              isPublished: false,
+              updatedAt: DateTime.now(),
+              clearLocalBytes: true,
+              clearExpiresAt: true,
+            ) ??
+            _profilePlaceholder(kind);
       }
       _candidate = null;
       _scanResult = null;
-      _notice = 'The hosted PDF was deleted.';
+      _notice = 'The hosted ${kind.label} PDF was deleted.';
     });
   }
 
   Future<PublicCvRecord> resolvePublicCv(
     String username, {
+    HostedDocumentKind documentKind = HostedDocumentKind.cv,
     bool download = false,
   }) {
-    return backend.resolvePublicCv(username, download: download);
+    return backend.resolvePublicCv(
+      username,
+      documentKind: documentKind,
+      download: download,
+    );
   }
 
   Future<bool> submitReport({
     required String username,
+    HostedDocumentKind documentKind = HostedDocumentKind.cv,
     required String reason,
     String? details,
   }) async {
     return _guard(() async {
       await backend.submitReport(
         username: username,
+        documentKind: documentKind,
         reason: reason,
         details: details,
       );
@@ -434,7 +502,8 @@ class CvHereController extends ChangeNotifier {
 
   Future<void> loadInsights({int days = 7}) async {
     final int generation = ++_insightsGeneration;
-    final String? publishedCvId = _ownerCv?.publishedCvId;
+    final String? publishedCvId =
+        ownerDocument(_selectedDocumentKind)?.publishedCvId;
     if (publishedCvId == null) {
       _insights = CvInsightsData.empty(rangeDays: days);
       _insightsError = null;
@@ -451,7 +520,8 @@ class CvHereController extends ChangeNotifier {
       );
       if (_disposed ||
           generation != _insightsGeneration ||
-          _ownerCv?.publishedCvId != publishedCvId) {
+          ownerDocument(_selectedDocumentKind)?.publishedCvId !=
+              publishedCvId) {
         return;
       }
       _insights = insights;
@@ -471,7 +541,8 @@ class CvHereController extends ChangeNotifier {
     String? company,
     String? jobTitle,
   }) async {
-    final String? publishedCvId = _ownerCv?.publishedCvId;
+    final String? publishedCvId =
+        ownerDocument(_selectedDocumentKind)?.publishedCvId;
     if (publishedCvId == null) {
       _error = const HostingException(
         'Upload a PDF before creating tracked application links.',
@@ -517,7 +588,8 @@ class CvHereController extends ChangeNotifier {
   Future<bool> deleteTrackingLink(String id) async {
     final bool succeeded = await _guard(() async {
       await backend.deleteTrackingLink(id);
-      _notice = 'Tracking link deleted. Your published CV is unchanged.';
+      _notice = 'Tracking link deleted. Your published '
+          '${_selectedDocumentKind.lowercaseLabel} is unchanged.';
     });
     if (succeeded) await loadInsights(days: _insights?.rangeDays ?? 7);
     return succeeded;
@@ -554,18 +626,19 @@ class CvHereController extends ChangeNotifier {
     _insightsGeneration++;
     _account = account;
     if (account == null) {
-      _ownerCv = null;
+      _ownerDocuments.clear();
       _insights = null;
     } else {
       try {
-        final HostedCvRecord? ownerCv = await backend.loadOwnerCv();
+        final Map<HostedDocumentKind, HostedCvRecord> ownerDocuments =
+            await _loadOwnerDocuments();
         if (_disposed ||
             generation != _authGeneration ||
             ownerGeneration != _ownerStateGeneration ||
             _account?.id != account.id) {
           return;
         }
-        _ownerCv = ownerCv;
+        _replaceOwnerDocuments(ownerDocuments);
       } catch (error) {
         if (_disposed ||
             generation != _authGeneration ||
@@ -586,6 +659,42 @@ class CvHereController extends ChangeNotifier {
     } catch (_) {
       // Referral credit must never block authentication or the owner dashboard.
     }
+  }
+
+  Future<Map<HostedDocumentKind, HostedCvRecord>> _loadOwnerDocuments() async {
+    final Map<HostedDocumentKind, HostedCvRecord> documents =
+        <HostedDocumentKind, HostedCvRecord>{};
+    for (final HostedDocumentKind kind in HostedDocumentKind.values) {
+      final HostedCvRecord? document = await backend.loadOwnerDocument(kind);
+      if (document != null) documents[kind] = document;
+    }
+    return documents;
+  }
+
+  void _replaceOwnerDocuments(
+    Map<HostedDocumentKind, HostedCvRecord> documents,
+  ) {
+    _ownerDocuments
+      ..clear()
+      ..addAll(documents);
+  }
+
+  HostedCvRecord _profilePlaceholder(HostedDocumentKind kind) {
+    final HostedCvRecord? profile = ownerProfile;
+    final AccountIdentity? account = _account;
+    return HostedCvRecord(
+      ownerId: profile?.ownerId ?? account?.id ?? '',
+      username: profile?.username ?? '',
+      displayName: profile?.displayName ?? account?.displayName ?? '',
+      professionalTitle: profile?.professionalTitle,
+      originalFilename: '',
+      fileSize: 0,
+      pageCount: 0,
+      scanStatus: 'not_scanned',
+      isPublished: false,
+      updatedAt: DateTime.now(),
+      documentKind: kind,
+    );
   }
 
   void _notify() {
