@@ -19,7 +19,8 @@ void main() {
     expect(html.toLowerCase(), isNot(contains('visibility:hidden')));
   });
 
-  test('crawler files index only the product and synthetic demo', () async {
+  test('crawler files index the product, founder blog and synthetic demo',
+      () async {
     final String robots = await File('web/robots.txt').readAsString();
     final String sitemap = await File('web/sitemap.xml').readAsString();
     final String llms = await File('web/llms.txt').readAsString();
@@ -31,9 +32,13 @@ void main() {
     expect(robots, contains('Disallow: /u/'));
     expect(robots, contains('https://cvhere.me/sitemap.xml'));
     expect(sitemap, contains('<loc>https://cvhere.me/</loc>'));
+    expect(sitemap, contains('<loc>https://cvhere.me/blog</loc>'));
     expect(sitemap, contains('<loc>https://cvhere.me/u/demo</loc>'));
     expect(sitemap, isNot(contains('/profile')));
     expect(llms, contains('does not claim to identify an anonymous visitor'));
+    expect(llms, contains('Founder blog: https://cvhere.me/blog'));
+    expect(bootstrap, contains("normalizedPath === '/blog'"));
+    expect(bootstrap, contains('Did they open my CV?'));
     expect(bootstrap, contains('noindex, nofollow, noarchive'));
     expect(headers, contains('/u/*'));
     expect(headers, contains('X-Robots-Tag: noindex, nofollow, noarchive'));

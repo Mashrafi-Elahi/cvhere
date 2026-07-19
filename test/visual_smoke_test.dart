@@ -57,7 +57,7 @@ void main() {
           ),
         ),
       );
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1300));
 
       expect(tester.takeException(), isNull);
       await expectLater(
@@ -86,6 +86,25 @@ void main() {
         ),
       );
 
+      final Finder feedback = find.byKey(const Key('landing-feedback-section'));
+      await tester.scrollUntilVisible(
+        feedback,
+        700,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await Scrollable.ensureVisible(
+        tester.element(feedback),
+        alignment: 0.02,
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.takeException(), isNull);
+      await expectLater(
+        find.byKey(const Key('visual-capture')),
+        matchesGoldenFile(
+          'goldens/landing_feedback_${size.width.toInt()}.png',
+        ),
+      );
+
       final Finder footer = find.byKey(const Key('footer-talk-to-developer'));
       await tester.scrollUntilVisible(
         footer,
@@ -96,7 +115,7 @@ void main() {
         tester.element(footer),
         alignment: 0.65,
       );
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
       expect(tester.takeException(), isNull);
       await expectLater(
         find.byKey(const Key('visual-capture')),

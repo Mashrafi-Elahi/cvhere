@@ -17,6 +17,8 @@ The migrations create:
 
 - `profiles`, `published_cvs`, `reports`, `tracking_links`,
   `cv_view_events`, and `cv_view_daily_aggregates`;
+- private one-inviter-per-account referral records plus an owner-only verified
+  referral-count function;
 - the private `cv-pdfs` bucket with a 5 MB PDF limit;
 - immutable `{auth.uid()}/versions/{random-uuid}.pdf` objects with owner read
   access limited to the version selected by current metadata;
@@ -30,15 +32,18 @@ public in the dashboard.
 
 ## Edge secrets
 
-Set these as Supabase Edge Function secrets, never as Flutter defines:
+Set these project-specific Supabase Edge Function secrets, never as Flutter
+defines:
 
 ```text
-SUPABASE_URL
-SUPABASE_SERVICE_ROLE_KEY
 CVHERE_HASH_SALT
 ALLOWED_ORIGINS
 ```
 
+Hosted functions receive `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` from
+Supabase automatically. Local function serving can supply those platform values
+through an ignored environment file, but they must never enter Flutter or
+source control.
 `CVHERE_HASH_SALT` must be a random value of at least 32 characters.
 `ALLOWED_ORIGINS` is a comma-separated list such as
 `https://cvhere.me,https://www.cvhere.me`.

@@ -66,6 +66,7 @@ class LocalHostingBackend implements HostingBackend {
     required String email,
     required String password,
     required String displayName,
+    String? referrer,
   }) async {
     await _latency();
     if (password.length < 8) {
@@ -106,7 +107,10 @@ class LocalHostingBackend implements HostingBackend {
   }
 
   @override
-  Future<void> signInWithProvider(AuthProviderKind provider) async {
+  Future<void> signInWithProvider(
+    AuthProviderKind provider, {
+    String? referrer,
+  }) async {
     await _latency();
     final String label =
         provider == AuthProviderKind.google ? 'Google' : 'LinkedIn';
@@ -118,6 +122,17 @@ class LocalHostingBackend implements HostingBackend {
     );
     await _save();
     _authController.add(_account);
+  }
+
+  @override
+  Future<void> registerReferral(String referrer) async {
+    await _latency();
+  }
+
+  @override
+  Future<int> loadReferralCount() async {
+    await _latency();
+    return 0;
   }
 
   @override

@@ -11,6 +11,7 @@ abstract interface class HostingBackend {
     required String email,
     required String password,
     required String displayName,
+    String? referrer,
   });
 
   Future<AccountIdentity> signIn({
@@ -18,7 +19,10 @@ abstract interface class HostingBackend {
     required String password,
   });
 
-  Future<void> signInWithProvider(AuthProviderKind provider);
+  Future<void> signInWithProvider(
+    AuthProviderKind provider, {
+    String? referrer,
+  });
 
   Future<void> requestPasswordReset(String email);
 
@@ -35,6 +39,10 @@ abstract interface class HostingBackend {
   });
 
   Future<HostedCvRecord?> loadOwnerCv();
+
+  Future<void> registerReferral(String referrer);
+
+  Future<int> loadReferralCount();
 
   Future<HostedCvRecord> savePdf(
     ValidatedPdfUpload upload, {

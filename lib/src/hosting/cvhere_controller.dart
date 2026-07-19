@@ -77,12 +77,14 @@ class CvHereController extends ChangeNotifier {
     required String email,
     required String password,
     required String displayName,
+    String? referrer,
   }) async {
     return _guard(() async {
       final AccountIdentity account = await backend.signUp(
         email: email,
         password: password,
         displayName: displayName,
+        referrer: referrer,
       );
       final int generation = ++_authGeneration;
       _account = account;
@@ -90,6 +92,7 @@ class CvHereController extends ChangeNotifier {
           ? 'Account created. Claim your public link next.'
           : 'Check your inbox to verify your email, then log in.';
       if (account.emailVerified) {
+        await _registerReferralQuietly(referrer);
         final HostedCvRecord? ownerCv = await backend.loadOwnerCv();
         if (generation == _authGeneration &&
             _account?.id == account.id &&
@@ -119,11 +122,19 @@ class CvHereController extends ChangeNotifier {
     });
   }
 
-  Future<bool> signInWithProvider(AuthProviderKind provider) async {
+  Future<bool> signInWithProvider(
+    AuthProviderKind provider, {
+    String? referrer,
+  }) async {
     return _guard(() async {
-      await backend.signInWithProvider(provider);
+      await backend.signInWithProvider(provider, referrer: referrer);
       _notice = 'Finish signing in with your provider.';
     });
+  }
+
+  Future<void> registerReferral(String? referrer) async {
+    await _registerReferralQuietly(referrer);
+    _notify();
   }
 
   Future<bool> requestPasswordReset(String email) {
@@ -537,6 +548,16 @@ class CvHereController extends ChangeNotifier {
       }
     }
     if (generation == _authGeneration) _notify();
+  }
+
+  Future<void> _registerReferralQuietly(String? referrer) async {
+    final String normalized = referrer?.trim().toLowerCase() ?? '';
+    if (normalized.isEmpty || _account == null) return;
+    try {
+      await backend.registerReferral(normalized);
+    } catch (_) {
+      // Referral credit must never block authentication or the owner dashboard.
+    }
   }
 
   void _notify() {

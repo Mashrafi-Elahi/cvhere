@@ -314,8 +314,9 @@ class _AuthPageState extends State<AuthPage> {
     final bool succeeded = _isSignup
         ? await controller.signUp(
             email: _emailController.text,
-            password: _passwordController.text,
-            displayName: _displayNameController.text,
+             password: _passwordController.text,
+             displayName: _displayNameController.text,
+             referrer: widget.referrer,
           )
         : await controller.signIn(
             email: _emailController.text,
@@ -328,7 +329,10 @@ class _AuthPageState extends State<AuthPage> {
 
   Future<void> _provider(AuthProviderKind provider) async {
     final bool succeeded =
-        await CvHereScope.controllerOf(context).signInWithProvider(provider);
+        await CvHereScope.controllerOf(context).signInWithProvider(
+      provider,
+      referrer: widget.referrer,
+    );
     if (mounted && succeeded) {
       // A web OAuth flow navigates away; local demo mode signs in immediately.
       final controller = CvHereScope.controllerOf(context);

@@ -29,6 +29,7 @@ class UnconfiguredHostingBackend implements HostingBackend {
     required String email,
     required String password,
     required String displayName,
+    String? referrer,
   }) =>
       Future<AccountIdentity>.error(_error);
 
@@ -40,7 +41,10 @@ class UnconfiguredHostingBackend implements HostingBackend {
       Future<AccountIdentity>.error(_error);
 
   @override
-  Future<void> signInWithProvider(AuthProviderKind provider) =>
+  Future<void> signInWithProvider(
+    AuthProviderKind provider, {
+    String? referrer,
+  }) =>
       Future<void>.error(_error);
 
   @override
@@ -67,6 +71,12 @@ class UnconfiguredHostingBackend implements HostingBackend {
   @override
   Future<HostedCvRecord?> loadOwnerCv() =>
       Future<HostedCvRecord?>.error(_error);
+
+  @override
+  Future<void> registerReferral(String referrer) => Future<void>.error(_error);
+
+  @override
+  Future<int> loadReferralCount() => Future<int>.error(_error);
 
   @override
   Future<HostedCvRecord> savePdf(

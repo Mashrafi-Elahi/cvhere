@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/app_config.dart';
 import '../platform/browser_referrer.dart';
+import '../services/username_policy.dart';
 import 'host_models.dart';
 import 'hosting_backend.dart';
 
@@ -61,13 +62,18 @@ class SupabaseHostingBackend implements HostingBackend {
     required String email,
     required String password,
     required String displayName,
+    String? referrer,
   }) async {
+    final String? normalizedReferrer = _normalizedReferrer(referrer);
     try {
       final AuthResponse response = await _client.auth.signUp(
         email: email.trim().toLowerCase(),
         password: password,
-        emailRedirectTo: '${config.siteOrigin}/profile',
-        data: <String, dynamic>{'display_name': displayName.trim()},
+        emailRedirectTo: _profileRedirect(normalizedReferrer),
+        data: <String, dynamic>{
+          'display_name': displayName.trim(),
+          if (normalizedReferrer != null) 'referred_by': normalizedReferrer,
+        },
       );
       final User? user = response.user;
       if (user == null) {
@@ -102,7 +108,10 @@ class SupabaseHostingBackend implements HostingBackend {
   }
 
   @override
-  Future<void> signInWithProvider(AuthProviderKind provider) async {
+  Future<void> signInWithProvider(
+    AuthProviderKind provider, {
+    String? referrer,
+  }) async {
     final OAuthProvider oauthProvider = switch (provider) {
       AuthProviderKind.google => OAuthProvider.google,
       AuthProviderKind.linkedin => OAuthProvider.linkedinOidc,
@@ -110,12 +119,43 @@ class SupabaseHostingBackend implements HostingBackend {
     try {
       final bool started = await _client.auth.signInWithOAuth(
         oauthProvider,
-        redirectTo: '${config.siteOrigin}/profile',
+        redirectTo: _profileRedirect(_normalizedReferrer(referrer)),
       );
       if (!started) {
         throw const HostingException('The provider login could not be opened.');
       }
     } on AuthException catch (error) {
+      throw HostingException(error.message, code: error.code);
+    }
+  }
+
+  @override
+  Future<void> registerReferral(String referrer) async {
+    _requireUser();
+    final String? normalized = _normalizedReferrer(referrer);
+    if (normalized == null) return;
+    try {
+      await _client.rpc<void>(
+        'register_referral',
+        params: <String, dynamic>{'p_referrer_username': normalized},
+      );
+    } on PostgrestException catch (error) {
+      throw HostingException(error.message, code: error.code);
+    }
+  }
+
+  @override
+  Future<int> loadReferralCount() async {
+    _requireUser();
+    try {
+      final Object? value = await _client.rpc<Object?>('get_referral_count');
+      return switch (value) {
+        int count => count,
+        num count => count.toInt(),
+        String count => int.tryParse(count) ?? 0,
+        _ => 0,
+      };
+    } on PostgrestException catch (error) {
       throw HostingException(error.message, code: error.code);
     }
   }
@@ -689,6 +729,20 @@ class SupabaseHostingBackend implements HostingBackend {
   static String? _emptyToNull(String? value) {
     final String trimmed = value?.trim() ?? '';
     return trimmed.isEmpty ? null : trimmed;
+  }
+
+  String _profileRedirect(String? referrer) {
+    return Uri.parse('${config.siteOrigin}/profile')
+        .replace(
+          queryParameters:
+              referrer == null ? null : <String, String>{'ref': referrer},
+        )
+        .toString();
+  }
+
+  static String? _normalizedReferrer(String? value) {
+    if (value == null || !UsernamePolicy.isValid(value)) return null;
+    return UsernamePolicy.normalize(value);
   }
 
   static String _safeFilename(String value) {

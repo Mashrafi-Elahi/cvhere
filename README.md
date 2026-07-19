@@ -25,9 +25,11 @@ Repository: [github.com/Mashrafi-Elahi/cvhere](https://github.com/Mashrafi-Elahi
 7. Manage publication, replacement, sharing, analytics, and tracking links from
    `/profile`.
 
-Implemented routes are `/`, `/host`, `/login`, `/signup`, `/profile`,
+Implemented routes are `/`, `/blog`, `/host`, `/login`, `/signup`, `/profile`,
 `/u/:username`, `/report/:username`, and `/settings`. Unknown paths show a 404,
-and `web/_redirects` enables direct route loads and browser refreshes.
+and `web/_redirects` enables direct route loads and browser refreshes. `/blog`
+contains the founder article explaining what CVHere view signals can and cannot
+prove.
 
 `/u/demo` uses the bundled synthetic sample résumé and works without Supabase.
 It is a product demo only and is never substituted for a user's selected PDF.
@@ -76,18 +78,28 @@ that has been pasted into chat, logs, or issue trackers.
    the SQL, and apply the migrations:
 
    ```bash
-   supabase db push
+   npm install --save-dev supabase
+   npx supabase login
+   npx supabase link --project-ref YOUR_PROJECT_REF
+   npx supabase db push --dry-run
+   npx supabase db push
    ```
 
-5. Set Edge Function secrets:
+5. Set the CVHere-specific Edge Function secrets:
 
-   ```text
-   SUPABASE_URL
-   SUPABASE_SERVICE_ROLE_KEY
-   CVHERE_HASH_SALT
-   ALLOWED_ORIGINS
+   ```dotenv
+   # .env.supabase (already ignored by .gitignore)
+   CVHERE_HASH_SALT=RANDOM_VALUE_AT_LEAST_32_CHARACTERS
+   ALLOWED_ORIGINS=https://cvhere.me,https://www.cvhere.me,http://localhost:7357
    ```
 
+   ```bash
+   npx supabase secrets set --env-file .env.supabase
+   ```
+
+   Hosted Supabase Edge Functions receive `SUPABASE_URL` and
+   `SUPABASE_SERVICE_ROLE_KEY` from Supabase automatically. Do not copy the
+   service-role key into a local command, Flutter build, or committed file.
    `CVHERE_HASH_SALT` must be random and at least 32 characters.
    `ALLOWED_ORIGINS` is comma-separated, for example
    `https://cvhere.me,https://www.cvhere.me,http://localhost:7357`.
@@ -96,11 +108,11 @@ that has been pasted into chat, logs, or issue trackers.
    boundary:
 
    ```bash
-   supabase functions deploy upload-cv --no-verify-jwt
-   supabase functions deploy delete-cv --no-verify-jwt
-   supabase functions deploy public-cv --no-verify-jwt
-   supabase functions deploy submit-report --no-verify-jwt
-   supabase functions deploy record-view --no-verify-jwt
+   npx supabase functions deploy upload-cv --no-verify-jwt
+   npx supabase functions deploy delete-cv --no-verify-jwt
+   npx supabase functions deploy public-cv --no-verify-jwt
+   npx supabase functions deploy submit-report --no-verify-jwt
+   npx supabase functions deploy record-view --no-verify-jwt
    ```
 
 7. Run or build with only the public client values:
@@ -203,9 +215,13 @@ Analytics failure never blocks the recruiter from viewing the PDF.
 
 Share links can attribute non-sensitive `source` values. Owners can also create
 opaque `?t=` links for individual job applications, while private labels,
-company names, and job titles stay owner-only. Referral links use
-`/signup?ref=username` and only carry the inviter's public username; there is no
-payment or reward system.
+company names, and job titles stay owner-only.
+
+Referral links use `/signup?ref=username` and carry only the inviter's public
+username. An authenticated database function records at most one inviter for an
+account; the dashboard counts it only after the invited account claims an active
+CVHere username. Verified counts unlock free recognition labels at 1, 3, and 5
+referrals. There is no cash, subscription credit, or paid entitlement.
 
 For trusted approximate country data behind Cloudflare, proxy `record-view`
 through a Worker and set the matching `CVHERE_TRUST_COUNTRY_HEADER` and
@@ -227,6 +243,18 @@ output directory. The repository includes:
 
 Add `cvhere.me` as the Pages custom domain, keep HTTPS enforced, and verify
 direct refreshes such as `/u/demo` and `/u/username`.
+
+The simplest free deployment is a local release build followed by Cloudflare
+Pages Direct Upload:
+
+```bash
+npx wrangler@latest login
+npx wrangler@latest pages deploy build/web --project-name=cvhere --branch=main
+```
+
+Direct Upload projects cannot later be converted to Cloudflare's Git-integrated
+project type. If automatic repository deployments are the priority, create the
+Pages project with Git integration from the start instead.
 
 After the domain is live, verify `/robots.txt`, `/sitemap.xml`, and `/llms.txt`
 return `200`, submit the sitemap in Google Search Console, and confirm

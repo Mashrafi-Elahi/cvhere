@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -35,15 +37,16 @@ class _LandingPageState extends State<LandingPage> {
           ),
           const SliverToBoxAdapter(child: _Hero()),
           const SliverToBoxAdapter(child: _TrustStrip()),
+          const SliverToBoxAdapter(child: _ChannelTicker()),
           SliverToBoxAdapter(
             child: _LandingSection(
               key: _howItWorksKey,
               eyebrow: 'HOST YOUR CV IN MINUTES',
-              title: 'One PDF. One memorable link.',
+              title: 'From PDF to useful signal.',
               body:
                   'Keep the résumé you already polished. CVHere validates it, '
-                  'shows the exact file, and gives recruiters a clean place to '
-                  'view it.',
+                  'publishes one memorable link, and records anonymous view '
+                  'activity after the public page loads.',
               child: const _HowItWorks(),
             ),
           ),
@@ -58,13 +61,17 @@ class _LandingPageState extends State<LandingPage> {
               child: _RecruiterPreview(),
             ),
           ),
+          const SliverToBoxAdapter(child: _WalkthroughSection()),
           const SliverToBoxAdapter(child: _InsightsSection()),
           const SliverToBoxAdapter(child: _PrivacySection()),
+          const SliverToBoxAdapter(child: _ReferralSection()),
           const SliverToBoxAdapter(
             child: _LandingSection(
-              eyebrow: 'EARLY FEEDBACK',
+              key: Key('landing-feedback-section'),
+              eyebrow: 'FEEDBACK PREVIEW',
               title: 'Built for the handoff that matters.',
-              body: 'Replaceable sample feedback from fictional launch users.',
+              body: 'Illustrative pre-launch feedback—not verified customer '
+                  'testimonials.',
               child: _Feedback(),
             ),
           ),
@@ -77,7 +84,9 @@ class _LandingPageState extends State<LandingPage> {
             ),
           ),
           const SliverToBoxAdapter(child: _FinalCta()),
-          const SliverToBoxAdapter(child: DarkFooter()),
+          SliverToBoxAdapter(
+            child: DarkFooter(onHowItWorks: _scrollToHowItWorks),
+          ),
         ],
       ),
     );
@@ -94,7 +103,7 @@ class _Hero extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         const Text(
-          'YOUR CV.\nONE CLEAN LINK.',
+          'HOST · SHARE · UNDERSTAND',
           style: TextStyle(
             color: AppColors.cobalt,
             fontSize: 12,
@@ -104,15 +113,18 @@ class _Hero extends StatelessWidget {
         ),
         const SizedBox(height: 22),
         Text(
-          'Stop sending\nattachments.',
+          'One link for\nevery application.',
           style: Theme.of(context).textTheme.displayLarge?.copyWith(
                 fontSize: narrow ? 52 : 76,
               ),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 18),
+        _KineticPromise(narrow: narrow),
+        const SizedBox(height: 18),
         Text(
           'Upload the PDF you already trust. Claim a memorable CVHere URL '
-          'and share a recruiter-ready view in minutes.',
+          'and learn when that public page gets viewed—without pretending to '
+          'know an anonymous visitor’s identity.',
           style: Theme.of(context).textTheme.bodyLarge,
         ),
         const SizedBox(height: 30),
@@ -186,6 +198,135 @@ class _Hero extends StatelessWidget {
                   const Expanded(flex: 10, child: mock),
                 ],
               ),
+      ),
+    );
+  }
+}
+
+class _KineticPromise extends StatefulWidget {
+  const _KineticPromise({required this.narrow});
+
+  final bool narrow;
+
+  @override
+  State<_KineticPromise> createState() => _KineticPromiseState();
+}
+
+class _KineticPromiseState extends State<_KineticPromise> {
+  static const List<String> _promises = <String>[
+    'Know when it gets viewed.',
+    'Track each private application link.',
+    'Replace the PDF. Keep the URL.',
+  ];
+
+  Timer? _typingTimer;
+  Timer? _holdTimer;
+  int _activeIndex = 0;
+  int _visibleCharacters = 0;
+  bool? _reduceMotion;
+
+  String get _activePromise => _promises[_activeIndex];
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final bool nextReduceMotion =
+        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    if (_reduceMotion == nextReduceMotion) return;
+    _reduceMotion = nextReduceMotion;
+    _typingTimer?.cancel();
+    _holdTimer?.cancel();
+    if (nextReduceMotion) {
+      _activeIndex = 0;
+      _visibleCharacters = _promises.first.length;
+    } else {
+      _activeIndex = 0;
+      _visibleCharacters = 0;
+      _startTyping();
+    }
+  }
+
+  @override
+  void dispose() {
+    _typingTimer?.cancel();
+    _holdTimer?.cancel();
+    super.dispose();
+  }
+
+  void _startTyping() {
+    _typingTimer?.cancel();
+    _typingTimer = Timer.periodic(const Duration(milliseconds: 42), (
+      Timer timer,
+    ) {
+      if (!mounted) return;
+      if (_visibleCharacters >= _activePromise.length) {
+        timer.cancel();
+        _holdTimer = Timer(const Duration(milliseconds: 1850), _showNext);
+        return;
+      }
+      setState(() => _visibleCharacters += 1);
+    });
+  }
+
+  void _showNext() {
+    if (!mounted || (_reduceMotion ?? false)) return;
+    setState(() {
+      _activeIndex = (_activeIndex + 1) % _promises.length;
+      _visibleCharacters = 0;
+    });
+    _startTyping();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final String visible = _activePromise.substring(
+      0,
+      _visibleCharacters.clamp(0, _activePromise.length),
+    );
+    return Semantics(
+      key: const Key('hero-kinetic-promise'),
+      label: _activePromise,
+      liveRegion: true,
+      child: SizedBox(
+        height: widget.narrow ? 76 : 54,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: AnimatedSwitcher(
+            duration: (_reduceMotion ?? false)
+                ? Duration.zero
+                : const Duration(milliseconds: 360),
+            transitionBuilder: (Widget child, Animation<double> animation) {
+              return FadeTransition(
+                opacity: animation,
+                child: SlideTransition(
+                  position: Tween<Offset>(
+                    begin: const Offset(0, .28),
+                    end: Offset.zero,
+                  ).animate(
+                    CurvedAnimation(
+                      parent: animation,
+                      curve: Curves.easeOutCubic,
+                    ),
+                  ),
+                  child: child,
+                ),
+              );
+            },
+            child: ExcludeSemantics(
+              key: ValueKey<int>(_activeIndex),
+              child: Text(
+                '$visible${(_reduceMotion ?? false) ? '' : '▌'}',
+                style: TextStyle(
+                  color: AppColors.cobalt,
+                  fontSize: widget.narrow ? 23 : 28,
+                  height: 1.15,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -.55,
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -354,30 +495,7 @@ class _StableProductMock extends StatelessWidget {
                       ),
                     ),
                   ),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    top: 185,
-                    child: Container(
-                      height: 2,
-                      decoration: const BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: <Color>[
-                            Colors.transparent,
-                            Color(0xFF2F73FF),
-                            Colors.transparent,
-                          ],
-                        ),
-                        boxShadow: <BoxShadow>[
-                          BoxShadow(
-                            color: Color(0xAA2F73FF),
-                            blurRadius: 14,
-                            spreadRadius: 2,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+                  const Positioned.fill(child: _AnimatedScanLine()),
                 ],
               ),
             ),
@@ -396,6 +514,81 @@ class _StableProductMock extends StatelessWidget {
         decoration: BoxDecoration(
           color: const Color(0xFFD9E0EA),
           borderRadius: BorderRadius.circular(4),
+        ),
+      ),
+    );
+  }
+}
+
+class _AnimatedScanLine extends StatefulWidget {
+  const _AnimatedScanLine();
+
+  @override
+  State<_AnimatedScanLine> createState() => _AnimatedScanLineState();
+}
+
+class _AnimatedScanLineState extends State<_AnimatedScanLine>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2600),
+  );
+  bool? _reduceMotion;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final bool nextReduceMotion =
+        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    if (_reduceMotion == nextReduceMotion) return;
+    _reduceMotion = nextReduceMotion;
+    if (nextReduceMotion) {
+      _controller
+        ..stop()
+        ..value = .48;
+    } else {
+      _controller.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (BuildContext context, Widget? child) {
+          return Align(
+            key: const Key('landing-scan-line'),
+            alignment: Alignment(0, -0.82 + (_controller.value * 1.64)),
+            child: child,
+          );
+        },
+        child: Container(
+          height: 2,
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              colors: <Color>[
+                Colors.transparent,
+                Color(0xFF2F73FF),
+                Color(0xFF67D7FF),
+                Color(0xFF2F73FF),
+                Colors.transparent,
+              ],
+            ),
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: Color(0xAA2F73FF),
+                blurRadius: 18,
+                spreadRadius: 3,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -421,6 +614,179 @@ class _TrustStrip extends StatelessWidget {
             _TrustItem(Icons.link, 'Unique public URL'),
             _TrustItem(Icons.restart_alt, 'Replace or unpublish'),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ChannelTicker extends StatefulWidget {
+  const _ChannelTicker();
+
+  @override
+  State<_ChannelTicker> createState() => _ChannelTickerState();
+}
+
+class _ChannelTickerState extends State<_ChannelTicker>
+    with SingleTickerProviderStateMixin {
+  static const List<(IconData, String)> _channels = <(IconData, String)>[
+    (Icons.work_outline, 'LinkedIn'),
+    (Icons.mail_outline, 'Email'),
+    (Icons.language, 'Job portals'),
+    (Icons.chat_outlined, 'WhatsApp'),
+    (Icons.link, 'Tracked links'),
+    (Icons.send_outlined, 'Direct sharing'),
+  ];
+
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 18),
+  );
+  bool? _reduceMotion;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final bool nextReduceMotion =
+        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    if (_reduceMotion == nextReduceMotion) return;
+    _reduceMotion = nextReduceMotion;
+    if (nextReduceMotion) {
+      _controller
+        ..stop()
+        ..value = 0;
+    } else {
+      _controller.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: AppColors.paper,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 24),
+        decoration: const BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: AppColors.border),
+          ),
+        ),
+        child: Column(
+          children: <Widget>[
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 18),
+              child: Text(
+                'SHARE IT WHERE APPLICATIONS ALREADY HAPPEN',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: AppColors.slate,
+                  fontSize: 10,
+                  letterSpacing: 1.6,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            const SizedBox(height: 18),
+            LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints constraints) {
+                final double itemWidth = constraints.maxWidth < 600 ? 154 : 188;
+                final double trackWidth = itemWidth * _channels.length;
+                final List<(IconData, String)> repeated = <(IconData, String)>[
+                  ..._channels,
+                  ..._channels,
+                ];
+                return ClipRect(
+                  child: SizedBox(
+                    key: const Key('landing-channel-ticker'),
+                    height: 48,
+                    child: AnimatedBuilder(
+                      animation: _controller,
+                      builder: (BuildContext context, Widget? child) {
+                        return Transform.translate(
+                          key: const Key('landing-channel-track'),
+                          offset: Offset(
+                            -trackWidth * _controller.value,
+                            0,
+                          ),
+                          child: child,
+                        );
+                      },
+                      child: OverflowBox(
+                        alignment: Alignment.centerLeft,
+                        minWidth: trackWidth * 2,
+                        maxWidth: trackWidth * 2,
+                        child: Row(
+                          children: repeated
+                              .map(
+                                ((IconData, String) channel) => SizedBox(
+                                  width: itemWidth,
+                                  child: _ChannelItem(
+                                    icon: channel.$1,
+                                    label: channel.$2,
+                                  ),
+                                ),
+                              )
+                              .toList(growable: false),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ChannelItem extends StatelessWidget {
+  const _ChannelItem({
+    required this.icon,
+    required this.label,
+  });
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 7),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: AppColors.white,
+          border: Border.all(color: AppColors.border),
+          borderRadius: BorderRadius.circular(40),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              Icon(icon, color: AppColors.cobalt, size: 18),
+              const SizedBox(width: 9),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.ink,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -507,61 +873,177 @@ class _HowItWorks extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
-        final bool stack = constraints.maxWidth < 720;
-        const List<Widget> steps = <Widget>[
-          _Step('01', 'Claim', 'Choose a unique, lowercase CVHere username.'),
-          _Step('02', 'Validate',
-              'Upload one PDF and watch each real check run.'),
-          _Step(
-              '03', 'Publish', 'Review the exact file, then share your link.'),
+        final bool stack = constraints.maxWidth < 780;
+        const List<_StepData> steps = <_StepData>[
+          _StepData(
+            Icons.alternate_email,
+            '01',
+            'Claim',
+            'Choose a unique, lowercase CVHere username.',
+          ),
+          _StepData(
+            Icons.picture_as_pdf_outlined,
+            '02',
+            'Validate',
+            'Upload one PDF and watch each real check run.',
+          ),
+          _StepData(
+            Icons.public,
+            '03',
+            'Publish',
+            'Review the exact file, then share one clean link.',
+          ),
+          _StepData(
+            Icons.insights_outlined,
+            '04',
+            'Understand',
+            'See anonymous views, sources and tracked-link performance.',
+          ),
         ];
-        return stack
-            ? Column(
-                children: steps
-                    .map(
-                      (Widget step) => Padding(
-                        padding: const EdgeInsets.only(bottom: 30),
-                        child: step,
-                      ),
-                    )
-                    .toList(),
-              )
-            : Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children:
-                    steps.map((Widget step) => Expanded(child: step)).toList(),
-              );
+        if (stack) {
+          return Column(
+            children: List<Widget>.generate(
+              steps.length,
+              (int index) => _Step(
+                data: steps[index],
+                compact: true,
+                last: index == steps.length - 1,
+              ),
+            ),
+          );
+        }
+        return Stack(
+          children: <Widget>[
+            const Positioned(
+              left: 74,
+              right: 74,
+              top: 37,
+              child: Divider(
+                height: 1,
+                color: Color(0xFFB7C8F2),
+              ),
+            ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: steps
+                  .map(
+                    (_StepData step) => Expanded(
+                      child: _Step(data: step),
+                    ),
+                  )
+                  .toList(growable: false),
+            ),
+          ],
+        );
       },
     );
   }
 }
 
-class _Step extends StatelessWidget {
-  const _Step(this.number, this.title, this.body);
+class _StepData {
+  const _StepData(
+    this.icon,
+    this.number,
+    this.title,
+    this.body,
+  );
 
+  final IconData icon;
   final String number;
   final String title;
   final String body;
+}
+
+class _Step extends StatelessWidget {
+  const _Step({
+    required this.data,
+    this.compact = false,
+    this.last = false,
+  });
+
+  final _StepData data;
+  final bool compact;
+  final bool last;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 26),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(
-            number,
-            style: const TextStyle(
-              color: AppColors.cobalt,
-              fontFamily: 'Georgia',
-              fontSize: 42,
-            ),
+    final Widget marker = Container(
+      width: 74,
+      height: 74,
+      decoration: BoxDecoration(
+        color: data.number == '04' ? AppColors.cobalt : AppColors.paper,
+        shape: BoxShape.circle,
+        border: Border.all(
+          color:
+              data.number == '04' ? AppColors.cobalt : const Color(0xFFB7C8F2),
+        ),
+        boxShadow: const <BoxShadow>[
+          BoxShadow(
+            color: Color(0x120B1730),
+            blurRadius: 20,
+            offset: Offset(0, 10),
           ),
-          const SizedBox(height: 15),
-          Text(title, style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 8),
-          Text(body),
+        ],
+      ),
+      child: Icon(
+        data.icon,
+        color: data.number == '04' ? Colors.white : AppColors.cobalt,
+        size: 26,
+      ),
+    );
+    final Widget copy = Column(
+      crossAxisAlignment:
+          compact ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+      children: <Widget>[
+        Text(
+          '${data.number}. ${data.title}',
+          textAlign: compact ? TextAlign.left : TextAlign.center,
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          data.body,
+          textAlign: compact ? TextAlign.left : TextAlign.center,
+        ),
+      ],
+    );
+
+    if (compact) {
+      return IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Column(
+              children: <Widget>[
+                marker,
+                if (!last)
+                  const Expanded(
+                    child: VerticalDivider(
+                      color: Color(0xFFB7C8F2),
+                      width: 1,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(width: 20),
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.only(top: 10, bottom: last ? 0 : 34),
+                child: copy,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      child: Column(
+        children: <Widget>[
+          marker,
+          const SizedBox(height: 22),
+          copy,
         ],
       ),
     );
@@ -743,6 +1225,242 @@ class _RecruiterPreview extends StatelessWidget {
   }
 }
 
+class _WalkthroughSection extends StatelessWidget {
+  const _WalkthroughSection();
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: AppColors.paper,
+      child: PageWidth(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 86),
+        child: Column(
+          key: const Key('landing-walkthrough-section'),
+          children: <Widget>[
+            const Text(
+              'SEE THE HANDOFF',
+              style: TextStyle(
+                color: AppColors.cobalt,
+                fontSize: 11,
+                letterSpacing: 1.8,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'Watch the whole idea click.',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.headlineLarge,
+            ),
+            const SizedBox(height: 14),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 690),
+              child: const Text(
+                'A short video walkthrough is coming. The working guest demo '
+                'is ready now, from recruiter view to document actions.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 17, height: 1.55),
+              ),
+            ),
+            const SizedBox(height: 38),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(22),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: <Color>[
+                    Color(0xFF0D1C35),
+                    Color(0xFF111F3E),
+                    Color(0xFF0A1730),
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(22),
+                boxShadow: const <BoxShadow>[
+                  BoxShadow(
+                    color: Color(0x260B1730),
+                    blurRadius: 38,
+                    offset: Offset(0, 20),
+                  ),
+                ],
+              ),
+              child: Column(
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      ...<Color>[
+                        const Color(0xFFFF6B6B),
+                        const Color(0xFFF6C65B),
+                        const Color(0xFF42C795),
+                      ].map(
+                        (Color color) => Container(
+                          width: 9,
+                          height: 9,
+                          margin: const EdgeInsets.only(right: 7),
+                          decoration: BoxDecoration(
+                            color: color,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                      const Spacer(),
+                      const Text(
+                        'CVHERE PRODUCT WALKTHROUGH',
+                        style: TextStyle(
+                          color: Color(0xFF91A4C2),
+                          fontSize: 9,
+                          letterSpacing: 1.2,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 34),
+                  const _WalkthroughFlow(),
+                  const SizedBox(height: 34),
+                  FilledButton.icon(
+                    key: const Key('landing-walkthrough-demo'),
+                    onPressed: () => context.go('/u/demo'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: AppColors.cobalt,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 24,
+                        vertical: 17,
+                      ),
+                    ),
+                    icon: const Icon(Icons.play_arrow_rounded),
+                    label: const Text('Open the live demo'),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _WalkthroughFlow extends StatelessWidget {
+  const _WalkthroughFlow();
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final bool stacked = constraints.maxWidth < 720;
+        const List<_WalkthroughStageData> stages = <_WalkthroughStageData>[
+          _WalkthroughStageData(
+            Icons.picture_as_pdf_outlined,
+            'PDF VALIDATED',
+            'The exact file is ready.',
+          ),
+          _WalkthroughStageData(
+            Icons.link,
+            'LINK PUBLISHED',
+            'One URL goes everywhere.',
+          ),
+          _WalkthroughStageData(
+            Icons.visibility_outlined,
+            'VIEW RECORDED',
+            'Anonymous activity reaches the owner.',
+          ),
+        ];
+        if (stacked) {
+          return Column(
+            children: List<Widget>.generate(
+              stages.length,
+              (int index) => Column(
+                children: <Widget>[
+                  _WalkthroughStage(data: stages[index]),
+                  if (index < stages.length - 1)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 16),
+                      child: Icon(
+                        Icons.arrow_downward,
+                        color: Color(0xFF7FA7FF),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+        }
+        return Row(
+          children: <Widget>[
+            for (var index = 0; index < stages.length; index++) ...<Widget>[
+              Expanded(child: _WalkthroughStage(data: stages[index])),
+              if (index < stages.length - 1)
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 18),
+                  child: Icon(
+                    Icons.arrow_forward,
+                    color: Color(0xFF7FA7FF),
+                  ),
+                ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _WalkthroughStageData {
+  const _WalkthroughStageData(this.icon, this.title, this.body);
+
+  final IconData icon;
+  final String title;
+  final String body;
+}
+
+class _WalkthroughStage extends StatelessWidget {
+  const _WalkthroughStage({required this.data});
+
+  final _WalkthroughStageData data;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: <Widget>[
+        Container(
+          width: 62,
+          height: 62,
+          decoration: BoxDecoration(
+            color: const Color(0xFF172A4C),
+            shape: BoxShape.circle,
+            border: Border.all(color: const Color(0xFF35568F)),
+          ),
+          child: Icon(data.icon, color: const Color(0xFF7FA7FF), size: 27),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          data.title,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 12,
+            letterSpacing: .9,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 7),
+        Text(
+          data.body,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            color: Color(0xFFB9C7DA),
+            fontSize: 12,
+            height: 1.4,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _PrivacySection extends StatelessWidget {
   const _PrivacySection();
 
@@ -752,61 +1470,76 @@ class _PrivacySection extends StatelessWidget {
       color: AppColors.ink,
       child: PageWidth(
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 78),
-        child: Wrap(
-          spacing: 58,
-          runSpacing: 42,
-          children: <Widget>[
-            SizedBox(
-              width: 480,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  const Text(
-                    'YOU STAY IN CONTROL',
-                    style: TextStyle(
-                      color: Color(0xFF7FA7FF),
-                      fontSize: 11,
-                      letterSpacing: 1.7,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Private until\nyou publish.',
-                    style: Theme.of(context).textTheme.headlineLarge?.copyWith(
-                          color: Colors.white,
+        child: LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            final double columnWidth =
+                constraints.maxWidth < 538 ? constraints.maxWidth : 480;
+            return Wrap(
+              spacing: 58,
+              runSpacing: 42,
+              children: <Widget>[
+                SizedBox(
+                  width: columnWidth,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      const Text(
+                        'YOU STAY IN CONTROL',
+                        style: TextStyle(
+                          color: Color(0xFF7FA7FF),
+                          fontSize: 11,
+                          letterSpacing: 1.7,
+                          fontWeight: FontWeight.w800,
                         ),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'Private until\nyou publish.',
+                        style:
+                            Theme.of(context).textTheme.headlineLarge?.copyWith(
+                                  color: Colors.white,
+                                ),
+                      ),
+                      const SizedBox(height: 18),
+                      const Text(
+                        'Your PDF lives in private storage. Unpublishing stops '
+                        'new public resolutions. Replace or delete the file '
+                        'from your owner dashboard.',
+                        style: TextStyle(
+                          color: Color(0xFFB9C2D0),
+                          fontSize: 17,
+                          height: 1.55,
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 18),
-                  const Text(
-                    'Your PDF lives in private storage. Unpublishing stops new '
-                    'public resolutions. Replace or delete the file from your '
-                    'owner dashboard.',
-                    style: TextStyle(
-                      color: Color(0xFFB9C2D0),
-                      fontSize: 17,
-                      height: 1.55,
-                    ),
+                ),
+                SizedBox(
+                  width: columnWidth,
+                  child: const Column(
+                    children: <Widget>[
+                      _ControlRow(
+                        Icons.visibility_outlined,
+                        'Preview before publish',
+                      ),
+                      _ControlRow(
+                        Icons.swap_horiz,
+                        'Replace without changing the link',
+                      ),
+                      _ControlRow(
+                        Icons.visibility_off_outlined,
+                        'Unpublish at any time',
+                      ),
+                      _ControlRow(
+                        Icons.analytics_outlined,
+                        'Owner-only view insights',
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            ),
-            const SizedBox(
-              width: 480,
-              child: Column(
-                children: <Widget>[
-                  _ControlRow(
-                      Icons.visibility_outlined, 'Preview before publish'),
-                  _ControlRow(
-                      Icons.swap_horiz, 'Replace without changing the link'),
-                  _ControlRow(
-                      Icons.visibility_off_outlined, 'Unpublish at any time'),
-                  _ControlRow(
-                      Icons.analytics_outlined, 'Owner-only view insights'),
-                ],
-              ),
-            ),
-          ],
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -847,10 +1580,20 @@ class _InsightsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: AppColors.softBlue,
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: RadialGradient(
+          center: Alignment(.72, -.5),
+          radius: 1.25,
+          colors: <Color>[
+            Color(0xFF17305B),
+            Color(0xFF0D1C35),
+            Color(0xFF09162B),
+          ],
+        ),
+      ),
       child: PageWidth(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 82),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 94),
         child: LayoutBuilder(
           builder: (BuildContext context, BoxConstraints constraints) {
             final bool stacked = constraints.maxWidth < 820;
@@ -860,7 +1603,7 @@ class _InsightsSection extends StatelessWidget {
                 const Text(
                   'CV VIEW INSIGHTS',
                   style: TextStyle(
-                    color: AppColors.cobalt,
+                    color: Color(0xFF7FA7FF),
                     fontSize: 11,
                     letterSpacing: 1.8,
                     fontWeight: FontWeight.w800,
@@ -868,15 +1611,21 @@ class _InsightsSection extends StatelessWidget {
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  'See who viewed\nyour profile.',
-                  style: Theme.of(context).textTheme.headlineLarge,
+                  'Know when your CV\ngets viewed.',
+                  style: Theme.of(context).textTheme.headlineLarge?.copyWith(
+                        color: Colors.white,
+                      ),
                 ),
                 const SizedBox(height: 18),
                 const Text(
-                  'See owner-only view activity, approximate countries, '
-                  'sources, devices and job-specific tracked-link performance. '
-                  'You see useful activity—not an anonymous visitor’s name.',
-                  style: TextStyle(fontSize: 17, height: 1.55),
+                  'See owner-only activity, approximate countries, sources, '
+                  'devices and job-specific tracked-link performance. Know '
+                  'that the public CV loaded—never a guessed visitor identity.',
+                  style: TextStyle(
+                    color: Color(0xFFC3CEE0),
+                    fontSize: 17,
+                    height: 1.55,
+                  ),
                 ),
                 const SizedBox(height: 22),
                 const Wrap(
@@ -887,6 +1636,17 @@ class _InsightsSection extends StatelessWidget {
                     _InsightPill('Bot filtered'),
                     _InsightPill('No raw IP storage'),
                   ],
+                ),
+                const SizedBox(height: 24),
+                FilledButton.icon(
+                  key: const Key('landing-insights-cta'),
+                  onPressed: () => context.go('/signup'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF7FA7FF),
+                    foregroundColor: AppColors.ink,
+                  ),
+                  icon: const Icon(Icons.insights_outlined),
+                  label: const Text('Start tracking free'),
                 ),
               ],
             );
@@ -963,7 +1723,7 @@ class _InsightsMock extends StatelessWidget {
           ),
         ],
       ),
-      child: const Column(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           const Row(
@@ -1025,6 +1785,60 @@ class _InsightsMock extends StatelessWidget {
             source: 'Direct / Unknown',
             device: 'Tablet',
             time: 'Yesterday',
+          ),
+          const SizedBox(height: 14),
+          const Divider(height: 1),
+          const SizedBox(height: 14),
+          Row(
+            children: <Widget>[
+              Container(
+                width: 32,
+                height: 32,
+                decoration: const BoxDecoration(
+                  color: Color(0xFFEAF0FF),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.link,
+                  size: 17,
+                  color: AppColors.cobalt,
+                ),
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      'Acme — Software Engineer',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppColors.ink,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      'Private tracked-link label · hidden from visitors',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppColors.slate,
+                        fontSize: 9,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              const Text(
+                '5 views',
+                style: TextStyle(
+                  color: AppColors.cobalt,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -1116,64 +1930,404 @@ class _InsightActivity extends StatelessWidget {
   }
 }
 
-class _Feedback extends StatelessWidget {
-  const _Feedback();
+class _ReferralSection extends StatelessWidget {
+  const _ReferralSection();
 
   @override
   Widget build(BuildContext context) {
-    return const Wrap(
-      spacing: 24,
-      runSpacing: 24,
-      children: <Widget>[
-        _Quote(
-          '“The link felt more deliberate than another attachment in a long email thread.”',
-          'Samira K. · Product designer',
+    return ColoredBox(
+      key: const Key('landing-referral-section'),
+      color: const Color(0xFFF4F7FC),
+      child: PageWidth(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 88),
+        child: Column(
+          children: <Widget>[
+            const Text(
+              'REFER & EARN RECOGNITION',
+              style: TextStyle(
+                color: AppColors.cobalt,
+                fontSize: 11,
+                letterSpacing: 1.8,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'Invite friends. Unlock supporter badges.',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.headlineLarge,
+            ),
+            const SizedBox(height: 14),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680),
+              child: const Text(
+                'Share your personal invite link and help another job seeker '
+                'claim a memorable URL. A referral becomes verified after they '
+                'claim their CVHere link.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: AppColors.slate,
+                  fontSize: 17,
+                  height: 1.55,
+                ),
+              ),
+            ),
+            const SizedBox(height: 36),
+            const Wrap(
+              spacing: 14,
+              runSpacing: 14,
+              alignment: WrapAlignment.center,
+              children: <Widget>[
+                _ReferralMilestone(
+                  count: '1 referral',
+                  badge: 'Founding Referrer',
+                  icon: Icons.flag_outlined,
+                ),
+                _ReferralMilestone(
+                  count: '3 referrals',
+                  badge: 'Community Builder',
+                  icon: Icons.groups_outlined,
+                  featured: true,
+                ),
+                _ReferralMilestone(
+                  count: '5 referrals',
+                  badge: 'CVHere Champion',
+                  icon: Icons.workspace_premium_outlined,
+                ),
+              ],
+            ),
+            const SizedBox(height: 28),
+            LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints constraints) {
+                final bool compactAction = constraints.maxWidth < 380;
+                return FilledButton.icon(
+                  key: const Key('landing-referral-cta'),
+                  onPressed: () => context.go('/signup'),
+                  icon: const Icon(Icons.person_add_alt_1),
+                  label: Text(
+                    compactAction
+                        ? 'Start referring'
+                        : 'Claim my link & start referring',
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 14),
+            const Text(
+              'Badges are free recognition—not cash, subscription credit or a '
+              'hiring promise.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.slate, fontSize: 12),
+            ),
+          ],
         ),
-        _Quote(
-          '“I replaced my PDF after a typo and did not have to resend a new URL.”',
-          'Rafi N. · Graduate engineer',
-        ),
-        _Quote(
-          '“The recruiter view stays out of the way. That is exactly what I wanted.”',
-          'Tania M. · Data analyst',
-        ),
-      ],
+      ),
     );
   }
 }
 
+class _ReferralMilestone extends StatelessWidget {
+  const _ReferralMilestone({
+    required this.count,
+    required this.badge,
+    required this.icon,
+    this.featured = false,
+  });
+
+  final String count;
+  final String badge;
+  final IconData icon;
+  final bool featured;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 280,
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: featured ? AppColors.ink : Colors.white,
+        border: Border.all(
+          color: featured ? AppColors.ink : const Color(0xFFD8E0ED),
+        ),
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: const <BoxShadow>[
+          BoxShadow(
+            color: Color(0x120D1C35),
+            blurRadius: 24,
+            offset: Offset(0, 10),
+          ),
+        ],
+      ),
+      child: Column(
+        children: <Widget>[
+          Icon(
+            icon,
+            color: featured ? const Color(0xFF7FA7FF) : AppColors.cobalt,
+            size: 28,
+          ),
+          const SizedBox(height: 18),
+          Text(
+            count.toUpperCase(),
+            style: TextStyle(
+              color: featured ? const Color(0xFFB9C2D0) : AppColors.slate,
+              fontSize: 10,
+              letterSpacing: 1.2,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            badge,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: featured ? Colors.white : AppColors.ink,
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Dashboard badge',
+            style: TextStyle(
+              color: featured ? const Color(0xFF7FA7FF) : AppColors.cobalt,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Feedback extends StatefulWidget {
+  const _Feedback();
+
+  @override
+  State<_Feedback> createState() => _FeedbackState();
+}
+
+class _FeedbackState extends State<_Feedback> {
+  static const List<_FeedbackEntry> _entries = <_FeedbackEntry>[
+    _FeedbackEntry(
+      '“The link felt more deliberate than another attachment in a long email thread.”',
+      'Samira K. · Product designer',
+    ),
+    _FeedbackEntry(
+      '“I replaced my PDF after a typo and did not have to resend a new URL.”',
+      'Rafi N. · Graduate engineer',
+    ),
+    _FeedbackEntry(
+      '“The recruiter view stays out of the way. That is exactly what I wanted.”',
+      'Tania M. · Data analyst',
+    ),
+  ];
+
+  final PageController _controller = PageController();
+  Timer? _timer;
+  int _activeIndex = 0;
+  bool _hovering = false;
+  bool _dragging = false;
+  bool _reduceMotion = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    _restartAutoplay();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _restartAutoplay() {
+    _timer?.cancel();
+    if (_reduceMotion || _hovering || _dragging) return;
+    _timer = Timer.periodic(const Duration(milliseconds: 4800), (_) {
+      _showPage((_activeIndex + 1) % _entries.length, restartTimer: false);
+    });
+  }
+
+  void _showPage(int index, {bool restartTimer = true}) {
+    if (!_controller.hasClients) return;
+    if (_reduceMotion) {
+      _controller.jumpToPage(index);
+    } else {
+      _controller.animateToPage(
+        index,
+        duration: const Duration(milliseconds: 520),
+        curve: Curves.easeOutCubic,
+      );
+    }
+    if (restartTimer) _restartAutoplay();
+  }
+
+  bool _handleScroll(ScrollNotification notification) {
+    if (notification is ScrollStartNotification &&
+        notification.dragDetails != null) {
+      _dragging = true;
+      _timer?.cancel();
+    } else if (notification is ScrollEndNotification && _dragging) {
+      _dragging = false;
+      _restartAutoplay();
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bool narrow = MediaQuery.sizeOf(context).width < 620;
+    return MouseRegion(
+      onEnter: (_) {
+        _hovering = true;
+        _timer?.cancel();
+      },
+      onExit: (_) {
+        _hovering = false;
+        _restartAutoplay();
+      },
+      child: Column(
+        children: <Widget>[
+          SizedBox(
+            height: narrow ? 304 : 188,
+            child: NotificationListener<ScrollNotification>(
+              onNotification: _handleScroll,
+              child: PageView.builder(
+                key: const Key('feedback-carousel'),
+                controller: _controller,
+                itemCount: _entries.length,
+                onPageChanged: (int index) {
+                  setState(() => _activeIndex = index);
+                },
+                itemBuilder: (BuildContext context, int index) {
+                  final _FeedbackEntry entry = _entries[index];
+                  return Align(
+                    alignment: Alignment.centerLeft,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 820),
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: 20),
+                        child: _Quote(
+                          quote: entry.quote,
+                          person: entry.person,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+          const SizedBox(height: 22),
+          Row(
+            children: <Widget>[
+              Text(
+                '${_activeIndex + 1} / ${_entries.length}',
+                key: const Key('feedback-position'),
+                style: const TextStyle(
+                  color: AppColors.slate,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(width: 18),
+              ...List<Widget>.generate(
+                _entries.length,
+                (int index) => Semantics(
+                  button: true,
+                  label: 'Show feedback ${index + 1}',
+                  child: InkWell(
+                    key: Key('feedback-dot-$index'),
+                    onTap: () => _showPage(index),
+                    borderRadius: BorderRadius.circular(10),
+                    child: Padding(
+                      padding: const EdgeInsets.all(6),
+                      child: AnimatedContainer(
+                        duration: _reduceMotion
+                            ? Duration.zero
+                            : const Duration(milliseconds: 220),
+                        width: index == _activeIndex ? 22 : 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: index == _activeIndex
+                              ? AppColors.cobalt
+                              : const Color(0xFFB7C8F2),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const Spacer(),
+              IconButton.outlined(
+                key: const Key('feedback-previous'),
+                tooltip: 'Previous feedback',
+                onPressed: () => _showPage(
+                  (_activeIndex - 1 + _entries.length) % _entries.length,
+                ),
+                icon: const Icon(Icons.arrow_back, size: 18),
+              ),
+              const SizedBox(width: 8),
+              IconButton.filled(
+                key: const Key('feedback-next'),
+                tooltip: 'Next feedback',
+                onPressed: () =>
+                    _showPage((_activeIndex + 1) % _entries.length),
+                icon: const Icon(Icons.arrow_forward, size: 18),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FeedbackEntry {
+  const _FeedbackEntry(this.quote, this.person);
+
+  final String quote;
+  final String person;
+}
+
 class _Quote extends StatelessWidget {
-  const _Quote(this.quote, this.person);
+  const _Quote({
+    required this.quote,
+    required this.person,
+  });
 
   final String quote;
   final String person;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: 340,
-      child: DecoratedBox(
-        decoration: const BoxDecoration(
-          border: Border(left: BorderSide(color: AppColors.cobalt, width: 3)),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.only(left: 18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                quote,
-                style: const TextStyle(
-                  color: AppColors.ink,
-                  fontFamily: 'Georgia',
-                  fontSize: 20,
-                  height: 1.4,
-                ),
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        border: Border(left: BorderSide(color: AppColors.cobalt, width: 3)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.only(left: 22),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              quote,
+              style: TextStyle(
+                color: AppColors.ink,
+                fontFamily: 'Georgia',
+                fontSize: MediaQuery.sizeOf(context).width < 620 ? 22 : 28,
+                height: 1.35,
               ),
-              const SizedBox(height: 14),
-              Text(person, style: const TextStyle(fontSize: 12)),
-            ],
-          ),
+            ),
+            const SizedBox(height: 16),
+            Text(person, style: const TextStyle(fontSize: 12)),
+          ],
         ),
       ),
     );

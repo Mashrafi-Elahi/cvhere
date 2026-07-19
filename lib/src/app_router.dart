@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import 'screens/auth_page.dart';
+import 'screens/blog_page.dart';
 import 'screens/host_page.dart';
 import 'screens/landing_page.dart';
 import 'screens/not_found_page.dart';
@@ -44,6 +45,11 @@ GoRouter createCvHereRouter() {
             const HostPage(),
       ),
       GoRoute(
+        path: '/blog',
+        builder: (BuildContext context, GoRouterState state) =>
+            const BlogPage(),
+      ),
+      GoRoute(
         path: '/login',
         builder: (BuildContext context, GoRouterState state) => AuthPage(
           mode: AuthPageMode.login,
@@ -59,8 +65,9 @@ GoRouter createCvHereRouter() {
       ),
       GoRoute(
         path: '/profile',
-        builder: (BuildContext context, GoRouterState state) =>
-            const ProfilePage(),
+        builder: (BuildContext context, GoRouterState state) => ProfilePage(
+          referrer: _validReferrer(state.uri.queryParameters['ref']),
+        ),
       ),
       GoRoute(
         path: '/u/:username',

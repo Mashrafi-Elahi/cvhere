@@ -11,7 +11,9 @@ import '../widgets/cvhere_scope.dart';
 import '../widgets/pdf_document_surface.dart';
 
 class ProfilePage extends StatefulWidget {
-  const ProfilePage({super.key});
+  const ProfilePage({this.referrer, super.key});
+
+  final String? referrer;
 
   @override
   State<ProfilePage> createState() => _ProfilePageState();
@@ -19,12 +21,21 @@ class ProfilePage extends StatefulWidget {
 
 class _ProfilePageState extends State<ProfilePage> {
   bool _insightsRequested = false;
+  bool _referralRegistered = false;
   int _rangeDays = 7;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final CvHereController controller = CvHereScope.controllerOf(context);
+    if (!_referralRegistered &&
+        widget.referrer != null &&
+        controller.isAuthenticated) {
+      _referralRegistered = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) controller.registerReferral(widget.referrer);
+      });
+    }
     if (!_insightsRequested && controller.ownerCv?.publishedCvId != null) {
       _insightsRequested = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1084,65 +1095,189 @@ class _RecentActivity extends StatelessWidget {
   }
 }
 
-class _ReferralPanel extends StatelessWidget {
+class _ReferralPanel extends StatefulWidget {
   const _ReferralPanel({required this.username});
 
   final String username;
 
   @override
+  State<_ReferralPanel> createState() => _ReferralPanelState();
+}
+
+class _ReferralPanelState extends State<_ReferralPanel> {
+  Future<int>? _count;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _count ??= CvHereScope.controllerOf(context).backend.loadReferralCount();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final AppConfig config = CvHereScope.configOf(context);
     final Uri referral = Uri.parse('${config.siteOrigin}/signup').replace(
-      queryParameters: <String, String>{'ref': username},
+      queryParameters: <String, String>{'ref': widget.username},
     );
     return Container(
+      key: const Key('profile-referral-panel'),
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
         color: AppColors.ink,
         borderRadius: BorderRadius.circular(12),
       ),
-      child: Wrap(
-        spacing: 22,
-        runSpacing: 16,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: <Widget>[
-          const SizedBox(
-            width: 560,
-            child: Column(
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          final bool narrow = constraints.maxWidth < 760;
+          final Widget copy = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              const Text(
+                'Refer friends. Earn supporter badges.',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontFamily: 'Georgia',
+                  fontSize: 24,
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Help a friend claim their unique URL before someone else '
+                'does. A referral counts after they claim a CVHere link.',
+                style: TextStyle(color: Color(0xFFB9C2D0)),
+              ),
+              const SizedBox(height: 16),
+              FutureBuilder<int>(
+                future: _count,
+                builder: (BuildContext context, AsyncSnapshot<int> snapshot) {
+                  if (snapshot.connectionState != ConnectionState.done) {
+                    return const Text(
+                      'Checking verified referrals…',
+                      key: Key('referral-count-loading'),
+                      style: TextStyle(color: Color(0xFFB9C2D0)),
+                    );
+                  }
+                  if (snapshot.hasError) {
+                    return const Text(
+                      'Referral progress is temporarily unavailable.',
+                      key: Key('referral-count-error'),
+                      style: TextStyle(color: Color(0xFFB9C2D0)),
+                    );
+                  }
+                  return _ReferralProgress(count: snapshot.data ?? 0);
+                },
+              ),
+            ],
+          );
+          final Widget actions = Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: <Widget>[
+              FilledButton.icon(
+                key: const Key('share-referral-link'),
+                onPressed: () => LinkActions.shareLink(
+                  referral,
+                  subject: 'Claim your CVHere link',
+                ),
+                icon: const Icon(Icons.ios_share),
+                label: const Text('Share invite'),
+              ),
+              OutlinedButton.icon(
+                key: const Key('copy-referral-link'),
+                onPressed: () => LinkActions.copy(referral.toString()),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  side: const BorderSide(color: Color(0xFF667085)),
+                ),
+                icon: const Icon(Icons.copy),
+                label: const Text('Copy link'),
+              ),
+            ],
+          );
+          if (narrow) {
+            return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text(
-                  'Recommend CVHere to a friend',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontFamily: 'Georgia',
-                    fontSize: 24,
-                  ),
-                ),
-                SizedBox(height: 6),
-                Text(
-                  'Tell them to claim their unique URL before someone else does.',
-                  style: TextStyle(color: Color(0xFFB9C2D0)),
-                ),
+                copy,
+                const SizedBox(height: 18),
+                actions,
               ],
+            );
+          }
+          return Row(
+            children: <Widget>[
+              Expanded(child: copy),
+              const SizedBox(width: 28),
+              actions,
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _ReferralProgress extends StatelessWidget {
+  const _ReferralProgress({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final ({int target, String title}) next = switch (count) {
+      < 1 => (target: 1, title: 'Founding Referrer'),
+      < 3 => (target: 3, title: 'Community Builder'),
+      < 5 => (target: 5, title: 'CVHere Champion'),
+      _ => (target: count, title: 'CVHere Champion'),
+    };
+    final String? unlocked = switch (count) {
+      >= 5 => 'CVHere Champion unlocked',
+      >= 3 => 'Community Builder unlocked',
+      >= 1 => 'Founding Referrer unlocked',
+      _ => null,
+    };
+    final String message = count >= 5
+        ? '$count verified referrals · CVHere Champion unlocked'
+        : '$count verified · '
+            '${unlocked == null ? '' : '$unlocked · '}'
+            '${next.target - count} to ${next.title}';
+    return Semantics(
+      key: const Key('referral-progress'),
+      label: message,
+      child: Wrap(
+        spacing: 10,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: <Widget>[
+          Text(
+            '$count',
+            key: const Key('referral-count'),
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 28,
+              fontWeight: FontWeight.w800,
             ),
           ),
-          FilledButton.icon(
-            onPressed: () => LinkActions.shareLink(
-              referral,
-              subject: 'Claim your CVHere link',
-            ),
-            icon: const Icon(Icons.ios_share),
-            label: const Text('Share referral link'),
+          Text(
+            count == 1 ? 'verified referral' : 'verified referrals',
+            style: const TextStyle(color: Color(0xFFB9C2D0)),
           ),
-          OutlinedButton.icon(
-            onPressed: () => LinkActions.copy(referral.toString()),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: Colors.white,
-              side: const BorderSide(color: Color(0xFF667085)),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: AppColors.cobalt.withValues(alpha: 0.24),
+              borderRadius: BorderRadius.circular(30),
             ),
-            icon: const Icon(Icons.copy),
-            label: const Text('Copy'),
+            child: Text(
+              count >= 5
+                  ? 'CVHere Champion'
+                  : unlocked ?? '${next.target - count} to ${next.title}',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
           ),
         ],
       ),

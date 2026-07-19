@@ -10,6 +10,7 @@ import 'package:resume_me/src/hosting/local_hosting_backend.dart';
 import 'package:resume_me/src/hosting/unconfigured_hosting_backend.dart';
 import 'package:resume_me/src/resume_me_app.dart';
 import 'package:resume_me/src/screens/auth_page.dart';
+import 'package:resume_me/src/screens/blog_page.dart';
 import 'package:resume_me/src/screens/host_page.dart';
 import 'package:resume_me/src/screens/landing_page.dart';
 import 'package:resume_me/src/screens/not_found_page.dart';
@@ -28,7 +29,10 @@ void main() {
     addTearDown(app.controller.dispose);
 
     expect(find.byType(LandingPage), findsOneWidget);
-    await tester.tap(find.byKey(const Key('hero-host-my-cv')));
+    final Finder heroHost = find.byKey(const Key('hero-host-my-cv'));
+    await tester.ensureVisible(heroHost);
+    await tester.pump();
+    await tester.tap(heroHost);
     await _pumpNavigation(tester);
 
     expect(find.text('Online hosting is not configured'), findsOneWidget);
@@ -41,7 +45,7 @@ void main() {
   });
 
   testWidgets(
-    'landing keeps account limits private and presents view insights and credit',
+    'landing keeps limits private and presents insights and project links',
     (WidgetTester tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(1440, 900);
@@ -58,21 +62,128 @@ void main() {
         700,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('See who viewed\nyour profile.'), findsOneWidget);
-      expect(find.textContaining('anonymous visitor’s name'), findsOneWidget);
+      expect(find.text('Know when your CV\ngets viewed.'), findsOneWidget);
+      expect(
+        find.textContaining('never a guessed visitor identity'),
+        findsOneWidget,
+      );
       expect(find.text('CV View Insights'), findsOneWidget);
 
       await tester.scrollUntilVisible(
-        find.byKey(const Key('footer-talk-to-developer')),
+        find.byKey(const Key('landing-referral-section')),
         700,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('Built by Mashrafi Elahi'), findsOneWidget);
+      expect(
+        find.text('Invite friends. Unlock supporter badges.'),
+        findsOneWidget,
+      );
+      expect(find.text('Founding Referrer'), findsOneWidget);
+      expect(find.text('Community Builder'), findsOneWidget);
+      expect(find.text('CVHere Champion'), findsOneWidget);
+      expect(
+        find.textContaining('not cash, subscription credit'),
+        findsOneWidget,
+      );
+
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('footer-contribute')),
+        700,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Contribute on GitHub'), findsOneWidget);
       expect(find.text('Talk to the developer'), findsOneWidget);
+      expect(find.text('Built by Mashrafi Elahi'), findsOneWidget);
+      expect(find.text('Founder blog'), findsOneWidget);
+      expect(find.text('Open source'), findsNothing);
       expect(cvHereDeveloperUrl, 'https://github.com/Mashrafi-Elahi');
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('desktop header keeps primary actions visible at 100% zoom', (
+    WidgetTester tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1024, 900);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final _TestApp app = await _pumpUnconfiguredApp(tester);
+    addTearDown(app.controller.dispose);
+
+    expect(find.byKey(const Key('header-menu')), findsNothing);
+    expect(find.byKey(const Key('header-login')), findsOneWidget);
+    expect(find.byKey(const Key('header-how-it-works')), findsOneWidget);
+    expect(find.byKey(const Key('header-blog')), findsOneWidget);
+    expect(find.byKey(const Key('header-view-demo')), findsOneWidget);
+    expect(find.byKey(const Key('header-host')), findsOneWidget);
+    expect(find.text('Open source'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('compact header menu preserves every action after browser zoom', (
+    WidgetTester tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(768, 900);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final _TestApp app = await _pumpUnconfiguredApp(tester);
+    addTearDown(app.controller.dispose);
+
+    expect(find.byKey(const Key('header-host')), findsOneWidget);
+    expect(find.byKey(const Key('header-menu')), findsOneWidget);
+    expect(find.byKey(const Key('header-login')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('header-menu')));
+    await _pumpAnimation(tester);
+    expect(
+      find.byKey(const Key('header-menu-how-it-works')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('header-menu-blog')), findsOneWidget);
+    expect(find.byKey(const Key('header-menu-view-demo')), findsOneWidget);
+    expect(find.byKey(const Key('header-menu-account')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('header-menu-account')));
+    await _pumpNavigation(tester);
+    expect(find.byType(AuthPage), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('feedback advances automatically and keeps manual controls', (
+    WidgetTester tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1024, 900);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final _TestApp app = await _pumpUnconfiguredApp(tester);
+    addTearDown(app.controller.dispose);
+
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('feedback-position')),
+      700,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('1 / 3'), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 4800));
+    await tester.pump(const Duration(milliseconds: 540));
+    expect(find.text('2 / 3'), findsOneWidget);
+
+    final Finder nextFeedback = find.byKey(const Key('feedback-next'));
+    await tester.ensureVisible(nextFeedback);
+    await tester.pump();
+    await tester.tap(nextFeedback);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 540));
+    expect(find.text('3 / 3'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('desktop How it works control scrolls to the real section', (
     WidgetTester tester,
@@ -89,9 +200,100 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
 
     final Rect section =
-        tester.getRect(find.text('One PDF. One memorable link.'));
+        tester.getRect(find.text('From PDF to useful signal.'));
     expect(section.top, greaterThanOrEqualTo(0));
     expect(section.bottom, lessThanOrEqualTo(900));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('landing hero scan, promise and channel ticker visibly move', (
+    WidgetTester tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 900);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final SemanticsHandle semantics = tester.ensureSemantics();
+
+    final _TestApp app = await _pumpUnconfiguredApp(tester);
+    addTearDown(app.controller.dispose);
+
+    expect(find.byKey(const Key('hero-kinetic-promise')), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('Know when it gets viewed.'),
+      findsOneWidget,
+    );
+    final Alignment scanStart = tester
+        .widget<Align>(find.byKey(const Key('landing-scan-line')))
+        .alignment as Alignment;
+
+    await tester.pump(const Duration(milliseconds: 900));
+
+    final Alignment scanLater = tester
+        .widget<Align>(find.byKey(const Key('landing-scan-line')))
+        .alignment as Alignment;
+    expect(scanLater.y, isNot(scanStart.y));
+
+    await tester.drag(
+      find.byType(CustomScrollView),
+      const Offset(0, -700),
+    );
+    await tester.pump();
+    expect(find.byKey(const Key('landing-channel-ticker')), findsOneWidget);
+    final double tickerStart = tester
+        .widget<Transform>(find.byKey(const Key('landing-channel-track')))
+        .transform
+        .storage[12];
+
+    await tester.pump(const Duration(milliseconds: 900));
+
+    final double tickerLater = tester
+        .widget<Transform>(find.byKey(const Key('landing-channel-track')))
+        .transform
+        .storage[12];
+    expect(tickerLater, lessThan(tickerStart));
+
+    await tester.pump(const Duration(milliseconds: 2200));
+    expect(
+      find.bySemanticsLabel('Track each private application link.'),
+      findsOneWidget,
+    );
+    semantics.dispose();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('header Blog opens the founder article and its CTAs work', (
+    WidgetTester tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1024, 900);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final _TestApp app = await _pumpUnconfiguredApp(tester);
+    addTearDown(app.controller.dispose);
+
+    await tester.tap(find.byKey(const Key('header-blog')));
+    await _pumpNavigation(tester);
+
+    expect(find.byType(BlogPage), findsOneWidget);
+    expect(find.text('Did they even open my CV?'), findsOneWidget);
+    expect(
+      find.textContaining('did the public CV page load?'),
+      findsOneWidget,
+    );
+
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('blog-demo-cta')),
+      700,
+      scrollable: find.byType(Scrollable).first,
+    );
+    final Finder blogDemo = find.byKey(const Key('blog-demo-cta'));
+    await tester.ensureVisible(blogDemo);
+    await tester.pump();
+    await tester.tap(blogDemo);
+    await _pumpNavigation(tester);
+    expect(find.byType(PublicCvPage), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -130,7 +332,13 @@ void main() {
       expect(find.byKey(const Key('public-share-link')), findsOneWidget);
       expect(find.byKey(const Key('profile-publish')), findsNothing);
       expect(find.byKey(const Key('replace-pdf')), findsNothing);
-      expect(find.byKey(const Key('header-login')), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(PublicCvPage),
+          matching: find.byKey(const Key('header-login')),
+        ),
+        findsNothing,
+      );
     },
   );
 
@@ -240,6 +448,54 @@ void main() {
     );
     expect(find.text('This CV is private'), findsOneWidget);
     expect(find.byKey(const Key('report-cv-flag')), findsNothing);
+  });
+
+  testWidgets('owner referral panel shows verified progress and records invite',
+      (
+    WidgetTester tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1024, 900);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final _ReferralBackend backend = _ReferralBackend(referralCount: 3);
+    final _TestApp app = await _pumpApp(tester, backend: backend);
+    addTearDown(app.controller.dispose);
+
+    expect(
+      await tester.runAsync<bool>(() => app.controller.signUp(
+            email: 'community-builder@gmail.com',
+            password: 'strong-password',
+            displayName: 'Community Builder',
+          )),
+      isTrue,
+    );
+    expect(
+      await tester.runAsync<bool>(() => app.controller.claimUsername(
+            username: 'community-builder',
+            displayName: 'Community Builder',
+          )),
+      isTrue,
+    );
+
+    _go(tester, '/profile?ref=founding-friend');
+    await _pumpNavigation(tester);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('profile-referral-panel')),
+      700,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await _pumpUntil(tester, find.byKey(const Key('referral-progress')));
+
+    expect(backend.registeredReferrer, 'founding-friend');
+    expect(
+      tester.widget<Text>(find.byKey(const Key('referral-count'))).data,
+      '3',
+    );
+    expect(find.text('CVHere Champion'), findsWidgets);
+    expect(find.byKey(const Key('share-referral-link')), findsOneWidget);
+    expect(find.byKey(const Key('copy-referral-link')), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('signed-in owner validates availability before claiming username',
@@ -431,6 +687,7 @@ void main() {
 
         for (final String route in <String>[
           '/host',
+          '/blog',
           '/profile',
           '/u/demo',
           '/report/demo',
@@ -556,4 +813,19 @@ class _ReportSpyBackend extends LocalHostingBackend {
     this.reason = reason;
     this.details = details;
   }
+}
+
+class _ReferralBackend extends LocalHostingBackend {
+  _ReferralBackend({required this.referralCount}) : super(persist: false);
+
+  final int referralCount;
+  String? registeredReferrer;
+
+  @override
+  Future<void> registerReferral(String referrer) async {
+    registeredReferrer = referrer;
+  }
+
+  @override
+  Future<int> loadReferralCount() async => referralCount;
 }

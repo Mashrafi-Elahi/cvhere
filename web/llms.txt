@@ -5,6 +5,7 @@
 ## Canonical pages
 
 - Product: https://cvhere.me/
+- Founder blog: https://cvhere.me/blog
 - Recruiter-view demo: https://cvhere.me/u/demo
 - Source code: https://github.com/Mashrafi-Elahi/cvhere
 
