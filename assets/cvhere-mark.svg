@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">CVHere mark</title>
+  <desc id="desc">A geometric C and V monogram with a blue endpoint representing a CV arriving here.</desc>
+  <defs>
+    <linearGradient id="cvhereBlue" x1="48" y1="44" x2="190" y2="211" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3B73FF"/>
+      <stop offset="1" stop-color="#1746B8"/>
+    </linearGradient>
+  </defs>
+  <rect x="12" y="12" width="232" height="232" rx="58" fill="#F8FAFF"/>
+  <rect x="12.75" y="12.75" width="230.5" height="230.5" rx="57.25" fill="none" stroke="#DCE6FF" stroke-width="1.5"/>
+  <path d="M183 67C167 49 145 39 120 39C70 39 35 78 35 128C35 178 72 217 121 217C147 217 169 207 185 190"
+        fill="none" stroke="url(#cvhereBlue)" stroke-width="29" stroke-linecap="round"/>
+  <path d="M82 101L124 174L186 72"
+        fill="none" stroke="#0B1533" stroke-width="27" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="169" y="55" width="34" height="34" rx="10" fill="#2F66F3"/>
+</svg>

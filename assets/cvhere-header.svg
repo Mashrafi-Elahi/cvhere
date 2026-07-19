@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 160" role="img" aria-labelledby="title desc">
+  <title id="title">CVHere compact header logo</title>
+  <desc id="desc">Compact CVHere logo for website navigation and application headers.</desc>
+  <defs>
+    <linearGradient id="cvhereBlue" x1="28" y1="23" x2="132" y2="138" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3B73FF"/>
+      <stop offset="1" stop-color="#1746B8"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(8 8)">
+    <rect width="144" height="144" rx="36" fill="#F8FAFF"/>
+    <rect x="0.75" y="0.75" width="142.5" height="142.5" rx="35.25" fill="none" stroke="#DCE6FF" stroke-width="1.5"/>
+    <path d="M107 39C98 29 85 23 70 23C41 23 20 46 20 75C20 105 42 128 71 128C86 128 99 122 108 112"
+          fill="none" stroke="url(#cvhereBlue)" stroke-width="17" stroke-linecap="round"/>
+    <path d="M48 59L72 102L109 42"
+          fill="none" stroke="#0B1533" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="99" y="32" width="21" height="21" rx="6" fill="#2F66F3"/>
+  </g>
+  <text x="184" y="108" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="82" font-weight="800" letter-spacing="-4.5">
+    <tspan fill="#0B1533">CV</tspan><tspan fill="#2F66F3">Here</tspan>
+  </text>
+</svg>

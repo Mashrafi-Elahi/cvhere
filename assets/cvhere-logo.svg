@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 300" role="img" aria-labelledby="title desc">
+  <title id="title">CVHere logo</title>
+  <desc id="desc">CVHere wordmark with a geometric C and V monogram.</desc>
+  <defs>
+    <linearGradient id="cvhereBlue" x1="60" y1="55" x2="225" y2="245" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3B73FF"/>
+      <stop offset="1" stop-color="#1746B8"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(18 18)">
+    <rect x="0" y="0" width="264" height="264" rx="64" fill="#F8FAFF"/>
+    <rect x="0.75" y="0.75" width="262.5" height="262.5" rx="63.25" fill="none" stroke="#DCE6FF" stroke-width="1.5"/>
+    <path d="M196 72C179 52 155 42 128 42C74 42 37 83 37 137C37 190 77 232 129 232C157 232 181 221 198 203"
+          fill="none" stroke="url(#cvhereBlue)" stroke-width="31" stroke-linecap="round"/>
+    <path d="M87 108L132 186L199 77"
+          fill="none" stroke="#0B1533" stroke-width="29" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="181" y="59" width="37" height="37" rx="11" fill="#2F66F3"/>
+  </g>
+  <g transform="translate(334 74)">
+    <text x="0" y="86" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="94" font-weight="800" letter-spacing="-5">
+      <tspan fill="#0B1533">CV</tspan><tspan fill="#2F66F3">Here</tspan>
+    </text>
+    <text x="4" y="142" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="27" font-weight="550" fill="#596780" letter-spacing="0.25">
+      Build, improve and share your CV
+    </text>
+  </g>
+</svg>

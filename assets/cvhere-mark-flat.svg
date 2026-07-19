@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">CVHere flat mark</title>
+  <desc id="desc">A flat-color C and V monogram for small icons and print.</desc>
+  <rect x="12" y="12" width="232" height="232" rx="58" fill="#FFFFFF"/>
+  <path d="M183 67C167 49 145 39 120 39C70 39 35 78 35 128C35 178 72 217 121 217C147 217 169 207 185 190"
+        fill="none" stroke="#2458D3" stroke-width="29" stroke-linecap="round"/>
+  <path d="M82 101L124 174L186 72"
+        fill="none" stroke="#0B1533" stroke-width="27" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="169" y="55" width="34" height="34" rx="10" fill="#2F66F3"/>
+</svg>
