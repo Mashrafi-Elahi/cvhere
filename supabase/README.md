@@ -13,6 +13,10 @@ before running:
 supabase db push
 ```
 
+Apply migrations before deploying a frontend that exposes referral links. In
+Supabase Auth, allow the final and local `/profile**` redirect patterns so
+email-confirmation and OAuth redirects can retain the `?ref=` query string.
+
 The migrations create:
 
 - `profiles`, `published_cvs`, `reports`, `tracking_links`,
@@ -167,6 +171,14 @@ reserved names, `false` when another account owns the case-insensitive name,
 and `true` for an unclaimed name or the caller's existing name. This RPC is only
 advisory; `claim_username(...)` and the unique database constraint remain the
 atomic authority.
+
+Referral attribution uses `register_referral(p_referrer_username)` while the
+authenticated caller has not yet claimed any profile. The function rejects
+self-referral, ignores missing/inactive referrers, preserves the first inviter,
+and refuses late attribution once the caller has a profile.
+`get_referral_count()` returns only the signed-in referrer's invited accounts
+that currently have an active profile. Both functions are authenticated-only;
+the underlying `private.referrals` table is not client-readable.
 
 ## Trusted country metadata
 

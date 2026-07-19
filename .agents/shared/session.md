@@ -1,6 +1,6 @@
 # CVHere session handoff
 
-Date: 2026-07-19
+Date: 2026-07-20
 
 ## Implemented
 
@@ -21,8 +21,21 @@ Date: 2026-07-19
   product-proof section before privacy controls, the final CTA mentions
   owner-only analytics without claiming visitor identity, and authenticated
   upload limits no longer appear to guests.
-- The shared dark footer now centers a Mashrafi Elahi credit and links “Talk to
-  the developer” to the developer GitHub profile.
+- The desktop header keeps How it works, Blog, View demo, Login, and Host my CV
+  visible at normal desktop widths. Intermediate and signed-in widths use one
+  accessible menu instead of dropping controls; 360/768/1024/1440 layouts are
+  covered by widget tests.
+- Early feedback is now an auto-advancing, draggable carousel with previous,
+  next, position, and dot controls. Autoplay pauses during hover/drag and honors
+  reduced-motion preferences.
+- The shared dark footer now uses restrained Product, Resources, and Contribute
+  groups. Open source was removed from the header; the footer provides
+  Contribute on GitHub, issue reporting, privacy/settings, founder blog, and a
+  professional developer-profile link without duplicate repository links.
+- The landing page includes the preserved founder blog, product walkthrough,
+  view-insights proof, and free supporter-referral UI. Referral attribution is
+  private, first-inviter-only, and rejected server-side after an account has
+  already claimed a profile, preventing crafted late-attribution links.
 - Static release SEO now includes honest metadata and JSON-LD, a no-JavaScript
   product summary, route-aware indexing defaults, `robots.txt`, `sitemap.xml`
   and `llms.txt`. Real public CV profiles stay out of the sitemap by default.
@@ -30,18 +43,20 @@ Date: 2026-07-19
 ## Verified locally
 
 - `dart format lib test`: pass.
-- `flutter analyze`: pass after the landing/footer/SEO changes.
-- `flutter test`: 112 pass.
+- `flutter analyze`: pass after the landing/header/footer/referral changes.
+- `flutter test`: 120 pass.
 - Edge helper tests: 16 pass.
-- Six landing visual baselines were inspected at 360/1440 for hero, insights
-  and footer layouts.
-- `flutter build web --release`: pass; `build/web` contains the crawler files
+- Ten landing visual baselines were inspected at 360/1440 for hero, insights,
+  referrals, moving feedback, and footer layouts.
+- `flutter build web --release`: pass; a temporary local server returned HTTP
+  200 and `build/web` contains Cloudflare routing/security files, crawler files,
   and approved branding assets.
 
 ## External verification still required
 
-- Apply migrations and deploy/test Edge Functions in the intended Supabase
-  project; the local machine has no Supabase CLI, PostgreSQL client, or Deno.
+- Link the intended Supabase project, review/apply all migrations before the
+  client, configure `/profile**` redirect allow-list entries, and deploy/test
+  the five existing Edge Functions.
 - Configure and test Supabase email/OAuth, Cloudflare Pages, trusted country
   forwarding, and optional wildcard subdomains.
 - Rotate any database password exposed outside the deployment environment

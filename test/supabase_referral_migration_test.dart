@@ -12,6 +12,13 @@ void main() {
     expect(sql, contains('referred_user_id uuid primary key'));
     expect(sql, contains('check (referrer_user_id <> referred_user_id)'));
     expect(sql, contains('on conflict (referred_user_id) do nothing'));
+    expect(
+      sql,
+      contains(
+        'from public.profiles caller_profile\n'
+        '    where caller_profile.user_id = caller_id',
+      ),
+    );
     expect(sql, contains('where referral.referrer_user_id = auth.uid()'));
     expect(sql, contains('and referred_profile.is_active'));
     expect(

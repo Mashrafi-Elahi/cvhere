@@ -227,18 +227,27 @@ class DarkFooter extends StatelessWidget {
               onPressed: () => context.go('/u/demo'),
             ),
             _FooterLink(
-              key: const Key('footer-blog'),
-              label: 'Founder blog',
-              onPressed: () => context.go('/blog'),
-            ),
-            _FooterLink(
               label: 'Host my CV',
               onPressed: () => context.go('/host'),
             ),
           ],
         ),
         _FooterColumn(
-          title: 'Project',
+          title: 'Resources',
+          children: <Widget>[
+            _FooterLink(
+              key: const Key('footer-blog'),
+              label: 'Founder blog',
+              onPressed: () => context.go('/blog'),
+            ),
+            _FooterLink(
+              label: 'Privacy & settings',
+              onPressed: () => context.go('/settings'),
+            ),
+          ],
+        ),
+        _FooterColumn(
+          title: 'Contribute',
           children: <Widget>[
             _FooterLink(
               key: const Key('footer-contribute'),
@@ -250,22 +259,9 @@ class DarkFooter extends StatelessWidget {
               onPressed: () => LinkActions.open(Uri.parse(cvHereIssuesUrl)),
             ),
             _FooterLink(
-              label: 'Privacy & settings',
-              onPressed: () => context.go('/settings'),
-            ),
-          ],
-        ),
-        _FooterColumn(
-          title: 'Connect',
-          children: <Widget>[
-            _FooterLink(
               key: const Key('footer-talk-to-developer'),
-              label: 'Developer profile',
+              label: 'Talk to the developer',
               onPressed: () => LinkActions.open(Uri.parse(cvHereDeveloperUrl)),
-            ),
-            _FooterLink(
-              label: 'Source code',
-              onPressed: () => LinkActions.open(Uri.parse(cvHereRepositoryUrl)),
             ),
           ],
         ),

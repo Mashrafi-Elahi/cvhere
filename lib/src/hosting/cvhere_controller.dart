@@ -35,6 +35,7 @@ class CvHereController extends ChangeNotifier {
   int _operationGeneration = 0;
   int _insightsGeneration = 0;
   int _authGeneration = 0;
+  int _ownerStateGeneration = 0;
 
   AccountIdentity? get account => _account;
   HostedCvRecord? get ownerCv => _ownerCv;
@@ -63,7 +64,11 @@ class CvHereController extends ChangeNotifier {
       _account = backend.currentAccount;
       _authSubscription = backend.authChanges.listen(_onAuthChanged);
       if (_account != null) {
-        _ownerCv = await backend.loadOwnerCv();
+        final int ownerGeneration = ++_ownerStateGeneration;
+        final HostedCvRecord? ownerCv = await backend.loadOwnerCv();
+        if (ownerGeneration == _ownerStateGeneration) {
+          _ownerCv = ownerCv;
+        }
       }
     } catch (error) {
       _error = error;
@@ -93,8 +98,10 @@ class CvHereController extends ChangeNotifier {
           : 'Check your inbox to verify your email, then log in.';
       if (account.emailVerified) {
         await _registerReferralQuietly(referrer);
+        final int ownerGeneration = ++_ownerStateGeneration;
         final HostedCvRecord? ownerCv = await backend.loadOwnerCv();
         if (generation == _authGeneration &&
+            ownerGeneration == _ownerStateGeneration &&
             _account?.id == account.id &&
             !_disposed) {
           _ownerCv = ownerCv;
@@ -111,9 +118,11 @@ class CvHereController extends ChangeNotifier {
       final AccountIdentity account =
           await backend.signIn(email: email, password: password);
       final int generation = ++_authGeneration;
+      final int ownerGeneration = ++_ownerStateGeneration;
       _account = account;
       final HostedCvRecord? ownerCv = await backend.loadOwnerCv();
       if (generation == _authGeneration &&
+          ownerGeneration == _ownerStateGeneration &&
           _account?.id == account.id &&
           !_disposed) {
         _ownerCv = ownerCv;
@@ -148,6 +157,7 @@ class CvHereController extends ChangeNotifier {
     return _guard(() async {
       cancelScan();
       _authGeneration++;
+      _ownerStateGeneration++;
       _insightsGeneration++;
       await backend.signOut();
       _account = null;
@@ -163,6 +173,7 @@ class CvHereController extends ChangeNotifier {
     return _guard(() async {
       cancelScan();
       _authGeneration++;
+      _ownerStateGeneration++;
       _insightsGeneration++;
       await backend.requestAccountDeletion();
       _account = null;
@@ -184,11 +195,13 @@ class CvHereController extends ChangeNotifier {
     String? professionalTitle,
   }) async {
     return _guard(() async {
-      _ownerCv = await backend.claimUsername(
+      final int generation = ++_ownerStateGeneration;
+      final HostedCvRecord ownerCv = await backend.claimUsername(
         username: username,
         displayName: displayName,
         professionalTitle: professionalTitle,
       );
+      if (generation == _ownerStateGeneration) _ownerCv = ownerCv;
       _notice = 'Your CVHere link is reserved.';
     });
   }
@@ -296,7 +309,8 @@ class CvHereController extends ChangeNotifier {
       return false;
     }
     return _guard(() async {
-      _ownerCv = await backend.savePdf(
+      final int generation = ++_ownerStateGeneration;
+      final HostedCvRecord ownerCv = await backend.savePdf(
         ValidatedPdfUpload(
           bytes: candidate.bytes,
           originalFilename: candidate.fileName,
@@ -313,6 +327,7 @@ class CvHereController extends ChangeNotifier {
         displayName: displayName,
         professionalTitle: professionalTitle,
       );
+      if (generation == _ownerStateGeneration) _ownerCv = ownerCv;
       _notice = 'PDF uploaded privately. Review it before publishing.';
     });
   }
@@ -332,7 +347,8 @@ class CvHereController extends ChangeNotifier {
       return false;
     }
     return _guard(() async {
-      _ownerCv = await backend.requestManualReview(
+      final int generation = ++_ownerStateGeneration;
+      final HostedCvRecord ownerCv = await backend.requestManualReview(
         ValidatedPdfUpload(
           bytes: candidate.bytes,
           originalFilename: candidate.fileName,
@@ -344,6 +360,7 @@ class CvHereController extends ChangeNotifier {
         displayName: displayName,
         professionalTitle: professionalTitle,
       );
+      if (generation == _ownerStateGeneration) _ownerCv = ownerCv;
       _notice =
           'Manual review requested. The PDF remains private while it is reviewed.';
     });
@@ -351,7 +368,9 @@ class CvHereController extends ChangeNotifier {
 
   Future<bool> setPublished(bool value) async {
     return _guard(() async {
-      _ownerCv = await backend.setPublished(value);
+      final int generation = ++_ownerStateGeneration;
+      final HostedCvRecord ownerCv = await backend.setPublished(value);
+      if (generation == _ownerStateGeneration) _ownerCv = ownerCv;
       _notice = value
           ? 'Your CV is live.'
           : 'Your CV is unpublished. New public requests are blocked.';
@@ -360,16 +379,19 @@ class CvHereController extends ChangeNotifier {
 
   Future<bool> deletePdf() async {
     return _guard(() async {
+      final int generation = ++_ownerStateGeneration;
       await backend.deletePdf();
-      _ownerCv = _ownerCv?.copyWith(
-        originalFilename: '',
-        fileSize: 0,
-        pageCount: 0,
-        scanStatus: 'not_scanned',
-        isPublished: false,
-        updatedAt: DateTime.now(),
-        clearLocalBytes: true,
-      );
+      if (generation == _ownerStateGeneration) {
+        _ownerCv = _ownerCv?.copyWith(
+          originalFilename: '',
+          fileSize: 0,
+          pageCount: 0,
+          scanStatus: 'not_scanned',
+          isPublished: false,
+          updatedAt: DateTime.now(),
+          clearLocalBytes: true,
+        );
+      }
       _candidate = null;
       _scanResult = null;
       _notice = 'The hosted PDF was deleted.';
@@ -528,6 +550,7 @@ class CvHereController extends ChangeNotifier {
   Future<void> _onAuthChanged(AccountIdentity? account) async {
     if (_disposed) return;
     final int generation = ++_authGeneration;
+    final int ownerGeneration = ++_ownerStateGeneration;
     _insightsGeneration++;
     _account = account;
     if (account == null) {
@@ -538,12 +561,17 @@ class CvHereController extends ChangeNotifier {
         final HostedCvRecord? ownerCv = await backend.loadOwnerCv();
         if (_disposed ||
             generation != _authGeneration ||
+            ownerGeneration != _ownerStateGeneration ||
             _account?.id != account.id) {
           return;
         }
         _ownerCv = ownerCv;
       } catch (error) {
-        if (_disposed || generation != _authGeneration) return;
+        if (_disposed ||
+            generation != _authGeneration ||
+            ownerGeneration != _ownerStateGeneration) {
+          return;
+        }
         _error = error;
       }
     }
@@ -570,6 +598,7 @@ class CvHereController extends ChangeNotifier {
     _operationGeneration++;
     _insightsGeneration++;
     _authGeneration++;
+    _ownerStateGeneration++;
     _scanCancellation?.cancel();
     _authSubscription?.cancel();
     super.dispose();

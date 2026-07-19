@@ -150,9 +150,9 @@ class SupabaseHostingBackend implements HostingBackend {
     try {
       final Object? value = await _client.rpc<Object?>('get_referral_count');
       return switch (value) {
-        int count => count,
-        num count => count.toInt(),
-        String count => int.tryParse(count) ?? 0,
+        final int count => count,
+        final num count => count.toInt(),
+        final String count => int.tryParse(count) ?? 0,
         _ => 0,
       };
     } on PostgrestException catch (error) {

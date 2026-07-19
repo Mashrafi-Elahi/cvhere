@@ -398,6 +398,30 @@ void main() {
     expect(find.byType(HostPage), findsOneWidget);
   });
 
+  testWidgets('referral survives switching between signup and login', (
+    WidgetTester tester,
+  ) async {
+    final _TestApp app = await _pumpUnconfiguredApp(tester);
+    addTearDown(app.controller.dispose);
+
+    _go(tester, '/signup?ref=founding-friend');
+    await _pumpNavigation(tester);
+    expect(find.textContaining('founding-friend invited you'), findsWidgets);
+
+    final Finder switchToLogin = find.byKey(const Key('switch-to-login'));
+    await tester.ensureVisible(switchToLogin);
+    await tester.pump();
+    await tester.tap(switchToLogin);
+    await _pumpNavigation(tester);
+    expect(find.textContaining('founding-friend invited you'), findsWidgets);
+    final BuildContext loginContext =
+        tester.element(find.byKey(const Key('switch-to-signup')));
+    expect(
+      GoRouterState.of(loginContext).uri.queryParameters['ref'],
+      'founding-friend',
+    );
+  });
+
   testWidgets('unknown route renders a useful 404 and can return home', (
     WidgetTester tester,
   ) async {
@@ -480,11 +504,27 @@ void main() {
 
     _go(tester, '/profile?ref=founding-friend');
     await _pumpNavigation(tester);
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('profile-referral-panel')),
-      700,
-      scrollable: find.byType(Scrollable).first,
+    await _pumpUntil(tester, find.byKey(const Key('owner-public-link')));
+    final Finder profileScrollable = find.ancestor(
+      of: find.byKey(const Key('owner-public-link')),
+      matching: find.byType(Scrollable),
     );
+    expect(profileScrollable, findsOneWidget);
+    final ScrollableState profileScroll =
+        tester.state<ScrollableState>(profileScrollable);
+    for (var attempt = 0;
+        attempt < 30 &&
+            find.byKey(const Key('profile-referral-panel')).evaluate().isEmpty;
+        attempt++) {
+      final double offset = profileScroll.position.pixels + 500;
+      profileScroll.position.jumpTo(
+        offset.clamp(0, profileScroll.position.maxScrollExtent).toDouble(),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.byKey(const Key('profile-referral-panel')), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('profile-referral-panel')));
+    await tester.pump();
     await _pumpUntil(tester, find.byKey(const Key('referral-progress')));
 
     expect(backend.registeredReferrer, 'founding-friend');
@@ -492,7 +532,13 @@ void main() {
       tester.widget<Text>(find.byKey(const Key('referral-count'))).data,
       '3',
     );
-    expect(find.text('CVHere Champion'), findsWidgets);
+    expect(
+      tester
+          .widget<Semantics>(find.byKey(const Key('referral-progress')))
+          .properties
+          .label,
+      contains('CVHere Champion'),
+    );
     expect(find.byKey(const Key('share-referral-link')), findsOneWidget);
     expect(find.byKey(const Key('copy-referral-link')), findsOneWidget);
     expect(tester.takeException(), isNull);

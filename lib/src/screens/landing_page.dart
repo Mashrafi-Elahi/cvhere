@@ -314,8 +314,23 @@ class _KineticPromiseState extends State<_KineticPromise> {
             },
             child: ExcludeSemantics(
               key: ValueKey<int>(_activeIndex),
-              child: Text(
-                '$visible${(_reduceMotion ?? false) ? '' : '▌'}',
+              child: Text.rich(
+                TextSpan(
+                  children: <InlineSpan>[
+                    TextSpan(text: visible),
+                    if (!(_reduceMotion ?? false))
+                      WidgetSpan(
+                        alignment: PlaceholderAlignment.middle,
+                        child: Container(
+                          key: const Key('hero-typing-cursor'),
+                          width: 2,
+                          height: widget.narrow ? 22 : 27,
+                          margin: const EdgeInsets.only(left: 3),
+                          color: AppColors.cobalt,
+                        ),
+                      ),
+                  ],
+                ),
                 style: TextStyle(
                   color: AppColors.cobalt,
                   fontSize: widget.narrow ? 23 : 28,
@@ -1304,14 +1319,18 @@ class _WalkthroughSection extends StatelessWidget {
                           ),
                         ),
                       ),
-                      const Spacer(),
-                      const Text(
-                        'CVHERE PRODUCT WALKTHROUGH',
-                        style: TextStyle(
-                          color: Color(0xFF91A4C2),
-                          fontSize: 9,
-                          letterSpacing: 1.2,
-                          fontWeight: FontWeight.w800,
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Text(
+                          'CVHERE PRODUCT WALKTHROUGH',
+                          maxLines: 2,
+                          textAlign: TextAlign.right,
+                          style: TextStyle(
+                            color: Color(0xFF91A4C2),
+                            fontSize: 9,
+                            letterSpacing: 1.2,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
                     ],

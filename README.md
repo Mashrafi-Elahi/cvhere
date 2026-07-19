@@ -69,8 +69,12 @@ database password; keep those outside the repository and rotate any credential
 that has been pasted into chat, logs, or issue trackers.
 
 1. Create a Supabase project.
-2. In Authentication, enable email/password. Enable email confirmation for
-   production and add the deployed `/profile` URL to the allowed redirect URLs.
+2. In Authentication, enable email/password and email confirmation for
+   production. Set the Site URL to the deployed origin. Add
+   `https://cvhere.me/profile**` and `http://localhost:7357/profile**` to the
+   allowed redirect URLs; add the same `/profile**` pattern for each exact Pages
+   preview origin you use. The wildcard covers referral query strings carried
+   through email confirmation and OAuth.
 3. Configure Google and LinkedIn (OIDC) providers in Supabase if those buttons
    should be active. Add the provider callback URLs shown by Supabase to each
    provider console.
@@ -84,6 +88,9 @@ that has been pasted into chat, logs, or issue trackers.
    npx supabase db push --dry-run
    npx supabase db push
    ```
+
+   Deploy the migrations before the updated Flutter client. Referral
+   registration depends on the database RPCs created by the final migration.
 
 5. Set the CVHere-specific Edge Function secrets:
 
@@ -219,9 +226,11 @@ company names, and job titles stay owner-only.
 
 Referral links use `/signup?ref=username` and carry only the inviter's public
 username. An authenticated database function records at most one inviter for an
-account; the dashboard counts it only after the invited account claims an active
-CVHere username. Verified counts unlock free recognition labels at 1, 3, and 5
-referrals. There is no cash, subscription credit, or paid entitlement.
+account during signup; callers who already claimed a profile cannot be
+attributed later by visiting a crafted referral URL. The dashboard counts a
+referral only after the invited account claims an active CVHere username.
+Verified counts unlock free recognition labels at 1, 3, and 5 referrals. There
+is no cash, subscription credit, or paid entitlement.
 
 For trusted approximate country data behind Cloudflare, proxy `record-view`
 through a Worker and set the matching `CVHERE_TRUST_COUNTRY_HEADER` and

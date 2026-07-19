@@ -86,6 +86,25 @@ void main() {
         ),
       );
 
+      final Finder referral = find.byKey(const Key('landing-referral-section'));
+      await tester.scrollUntilVisible(
+        referral,
+        700,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await Scrollable.ensureVisible(
+        tester.element(referral),
+        alignment: 0.05,
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.takeException(), isNull);
+      await expectLater(
+        find.byKey(const Key('visual-capture')),
+        matchesGoldenFile(
+          'goldens/landing_referral_${size.width.toInt()}.png',
+        ),
+      );
+
       final Finder feedback = find.byKey(const Key('landing-feedback-section'));
       await tester.scrollUntilVisible(
         feedback,

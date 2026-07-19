@@ -285,7 +285,9 @@ class _AuthPageState extends State<AuthPage> {
                                       : 'switch-to-signup',
                                 ),
                                 onPressed: () => context.go(
-                                  _isSignup ? '/login' : '/signup',
+                                  _authLocation(
+                                    _isSignup ? '/login' : '/signup',
+                                  ),
                                 ),
                                 child: Text(
                                   _isSignup
@@ -314,9 +316,9 @@ class _AuthPageState extends State<AuthPage> {
     final bool succeeded = _isSignup
         ? await controller.signUp(
             email: _emailController.text,
-             password: _passwordController.text,
-             displayName: _displayNameController.text,
-             referrer: widget.referrer,
+            password: _passwordController.text,
+            displayName: _displayNameController.text,
+            referrer: widget.referrer,
           )
         : await controller.signIn(
             email: _emailController.text,
@@ -336,7 +338,10 @@ class _AuthPageState extends State<AuthPage> {
     if (mounted && succeeded) {
       // A web OAuth flow navigates away; local demo mode signs in immediately.
       final controller = CvHereScope.controllerOf(context);
-      if (controller.isAuthenticated) context.go('/host');
+      if (controller.isAuthenticated) {
+        await controller.registerReferral(widget.referrer);
+        if (mounted) context.go('/host');
+      }
     }
   }
 
@@ -351,6 +356,15 @@ class _AuthPageState extends State<AuthPage> {
     }
     await CvHereScope.controllerOf(context)
         .requestPasswordReset(_emailController.text);
+  }
+
+  String _authLocation(String path) {
+    final String? referrer = widget.referrer;
+    if (referrer == null) return path;
+    return Uri(
+      path: path,
+      queryParameters: <String, String>{'ref': referrer},
+    ).toString();
   }
 }
 

@@ -40,6 +40,17 @@ begin
     raise exception 'invalid_referrer' using errcode = '22023';
   end if;
 
+  -- Referral attribution is a signup-only action. An existing profile means
+  -- the caller has already claimed a CVHere identity, so a later crafted
+  -- /profile?ref=... visit must not be able to credit a different account.
+  if exists (
+    select 1
+    from public.profiles caller_profile
+    where caller_profile.user_id = caller_id
+  ) then
+    return;
+  end if;
+
   select profile.user_id
   into referrer_id
   from public.profiles profile

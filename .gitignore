@@ -6,6 +6,7 @@
 .pub/
 build/
 coverage/
+test/failures/
 
 # Private local planning material
 docs/
